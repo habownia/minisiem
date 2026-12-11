@@ -69,10 +69,81 @@ class HostResponse(BaseModel):
 
 
 # =====================================================================
-# 2. TODO (Etap 1): Schematy Rejestru IP — IOCCreate, IOCUpdate, IOCResponse
+# 2. Schematy Rejestru Reputacji Adresów IP — IOCCreate, IOCUpdate, IOCResponse
 # =====================================================================
+
+class IOCCreate(BaseModel):
+    """Schemat wejściowy tworzenia nowego wpisu w rejestrze reputacji IP (`IPRegistry`)."""
+
+    ip_address: str
+    status: Literal["TRUSTED", "BANNED", "UNKNOWN"] = "UNKNOWN"
+    notes: str | None = Field(default=None, max_length=255)
+
+    @field_validator("ip_address")
+    @classmethod
+    def validate_ip_address(cls, value: str) -> str:
+        """Waliduje i normalizuje adres IPv4/IPv6 (odrzuca wstrzyknięcia komend przez HTTP 422)."""
+        return str(ipaddress.ip_address(value.strip()))
+
+
+class IOCUpdate(BaseModel):
+    """Schemat częściowej aktualizacji statusu lub notatki dla istniejącego wpisu IP."""
+
+    status: Literal["TRUSTED", "BANNED", "UNKNOWN"] | None = None
+    notes: str | None = Field(default=None, max_length=255)
+
+
+class IOCResponse(BaseModel):
+    """Schemat wyjściowy wpisu rejestru reputacji IP serializowany z obiektu ORM."""
+
+    id: int
+    ip_address: str
+    status: str
+    notes: str | None
+    last_seen: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 # =====================================================================
-# 3. TODO (Etap 1): Schematy TelemetryResponse, LogFetchResponse, AlertResponse
+# 3. Schematy telemetrii, potoku logów i alertów SOC
 # =====================================================================
+
+class TelemetryResponse(BaseModel):
+    """Bieżące metryki kondycji maszyny zwracane do karty hosta w UI (bez tabeli ORM)."""
+
+    host_id: int
+    hostname: str
+    os_type: str
+    connection_mode: str
+    cpu_percent: float = Field(..., ge=0.0, le=100.0)
+    ram_percent: float = Field(..., ge=0.0, le=100.0)
+    disk_percent: float = Field(..., ge=0.0, le=100.0)
+    uptime: str
+    status: Literal["OK", "WARNING", "OFFLINE"]
+    checked_at: datetime
+
+
+class LogFetchResponse(BaseModel):
+    """Podsumowanie pojedynczego uruchomienia potoku pobrania, archiwizacji Parquet i analizy logów."""
+
+    host_id: int
+    fetched_records: int = Field(..., ge=0)
+    archive_file: str | None = None  # None, gdy kolektor nie znalazł nowych zdarzeń
+    alerts_created: int = Field(..., ge=0)
+
+
+class AlertResponse(BaseModel):
+    """Schemat wyjściowy pojedynczego incydentu bezpieczeństwa (`Alert`) dla tabeli i modala `raw_log`."""
+
+    id: int
+    host_id: int
+    timestamp: datetime
+    alert_type: str
+    source_ip: str
+    target_user: str
+    severity: str
+    message: str
+    raw_log: str
+
+    model_config = ConfigDict(from_attributes=True)

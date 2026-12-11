@@ -116,8 +116,7 @@ class Alert(Base):
     )
     # Indeksowane pola timestamp, source_ip i severity przyspieszają filtrowanie oraz korelację międzyhostową
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
-    alert_type: Mapped[str] = mapped_column(String(5from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text  # noqa: F401
-from sqlalchemy.orm import Mapped, mapped_column, relationship  # noqa: F4010), nullable=False)
+    alert_type: Mapped[str] = mapped_column(String(50), nullable=False)
     source_ip: Mapped[str] = mapped_column(String(45), index=True, nullable=False)
     # Dane niezaufane (kontrolowane przez atakującego) — bezpiecznie renderowane w UI przez textContent
     target_user: Mapped[str] = mapped_column(String(100), nullable=False)
