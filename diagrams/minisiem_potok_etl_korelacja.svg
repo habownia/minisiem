@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 552" width="100%" height="100%">
+  <defs>
+    <style>
+      .title { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 15px; font-weight: 800; fill: #0f172a; }
+      .subtitle { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11.5px; fill: #475569; }
+      .band-lbl { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; }
+      .step-hdr { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11.5px; font-weight: 800; fill: #ffffff; }
+      .step-main { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12px; font-weight: 800; fill: #0f172a; }
+      .step-txt { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 10.5px; fill: #334155; }
+      .code-txt { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; }
+      .note-txt { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 10px; font-weight: 600; fill: #475569; }
+    </style>
+
+    <filter id="sh" x="-2%" y="-3%" width="104%" height="108%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.06" />
+    </filter>
+
+    <marker id="ar-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0284c7" />
+    </marker>
+    <marker id="ar-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706" />
+    </marker>
+    <marker id="ar-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626" />
+    </marker>
+    <marker id="ar-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669" />
+    </marker>
+    <marker id="ar-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Tło główne -->
+  <rect x="0" y="0" width="1160" height="552" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" />
+
+  <!-- Tytuł -->
+  <text x="24" y="28" class="title">Potok Pobierania, Archiwizacji Parquet i Wielowarstwowej Korelacji SOC (Etapy 3 i 4)</text>
+  <text x="24" y="46" class="subtitle">Przepływ sterowania po kliknięciu przycisku „Pobierz i analizuj logi” — wywołanie POST /api/hosts/{host_id}/logs</text>
+
+  <!-- ========================================================================= -->
+  <!-- PASMO GÓRNE: ETAP 3 (POBIERANIE PRZYROSTOWE I ARCHIWIZACJA PARQUET)       -->
+  <!-- ========================================================================= -->
+  <rect x="16" y="60" width="1128" height="214" rx="10" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.2" />
+  <text x="30" y="80" class="band-lbl" fill="#0369a1">ETAP 3 • PRZYROSTOWY POBÓR ZDARZEŃ I ARCHIWIZACJA DOWODOWA (EXTRACT &amp; ARCHIVE)</text>
+
+  <!-- KROK 1 -->
+  <g transform="translate(28, 92)" filter="url(#sh)">
+    <rect x="0" y="0" width="328" height="166" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="1.4" />
+    <path d="M 0 8 Q 0 0 8 0 L 320 0 Q 328 0 328 8 L 328 26 L 0 26 Z" fill="#0284c7" />
+    <text x="164" y="17" text-anchor="middle" class="step-hdr">KROK 1 • WYZWOLENIE I OSTATNI ODCZYT</text>
+
+    <text x="14" y="46" class="step-main">UI (app.js) ➔ POST /api/hosts/{id}/logs</text>
+    <text x="14" y="66" class="step-txt">1. Pobranie konfiguracji maszyny z tabeli</text>
+    <text x="26" y="82" class="code-txt" fill="#0369a1">hosts (os_type, connection_mode)</text>
+    <text x="14" y="102" class="step-txt">2. Odczyt lub utworzenie znacznika odczytu</text>
+    <text x="26" y="118" class="code-txt" fill="#0369a1">LogSource (pole last_fetch)</text>
+    <text x="14" y="138" class="step-txt">• Zapobiega wielokrotnemu pobieraniu</text>
+    <text x="24" y="153" class="step-txt">tych samych zdarzeń z przeszłości</text>
+  </g>
+
+  <!-- Strzałka 1 -> 2 -->
+  <line x1="356" y1="175" x2="410" y2="175" stroke="#0284c7" stroke-width="2.4" marker-end="url(#ar-blue)" />
+  <text x="383" y="166" text-anchor="middle" class="code-txt" fill="#0369a1">last_fetch</text>
+
+  <!-- KROK 2 -->
+  <g transform="translate(416, 92)" filter="url(#sh)">
+    <rect x="0" y="0" width="340" height="166" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="1.4" />
+    <path d="M 0 8 Q 0 0 8 0 L 332 0 Q 340 0 340 8 L 340 26 L 0 26 Z" fill="#0284c7" />
+    <text x="170" y="17" text-anchor="middle" class="step-hdr">KROK 2 • POBÓR I NORMALIZACJA (LogCollector)</text>
+
+    <text x="14" y="46" class="step-main">Kanał LOCAL (subprocess) lub SSH (paramiko)</text>
+    <text x="14" y="66" class="step-txt">• Windows: dziennik Security (Event ID 4625)</text>
+    <text x="14" y="83" class="step-txt">• Linux / macOS: wpisy SSH oraz sudo</text>
+    <text x="14" y="103" class="step-txt">• Normalizacja do listy słowników o 6 kluczach:</text>
+    <rect x="14" y="111" width="312" height="22" rx="4" fill="#f1f5f9" stroke="#cbd5e1" />
+    <text x="170" y="126" text-anchor="middle" class="code-txt" fill="#0f172a">timestamp, source_ip, alert_type, target_user...</text>
+    <text x="14" y="151" class="note-txt" fill="#64748b">Gdy 0 nowych zdarzeń ➔ natychmiastowy zwrot (fetched=0)</text>
+  </g>
+
+  <!-- Strzałka 2 -> 3 -->
+  <line x1="756" y1="175" x2="802" y2="175" stroke="#d97706" stroke-width="2.4" marker-end="url(#ar-amber)" />
+  <text x="779" y="166" text-anchor="middle" class="code-txt" fill="#b45309">&gt;= 1 wpis</text>
+
+  <!-- KROK 3 -->
+  <g transform="translate(808, 92)" filter="url(#sh)">
+    <rect x="0" y="0" width="324" height="166" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+    <path d="M 0 8 Q 0 0 8 0 L 316 0 Q 324 0 324 8 L 324 26 L 0 26 Z" fill="#d97706" />
+    <text x="162" y="17" text-anchor="middle" class="step-hdr">KROK 3 • ARCHIWIZACJA DOWODOWA PARQUET</text>
+
+    <text x="14" y="46" class="step-main">Zapis na dysk PRZED analizą incydentów</text>
+    <text x="14" y="66" class="step-txt">1. Weryfikacja ścieżki w katalogu STORAGE_DIR</text>
+    <text x="26" y="82" class="note-txt">(ochrona przed Path Traversal)</text>
+    <text x="14" y="102" class="step-txt">2. Zapis skompresowanego pliku kolumnowego:</text>
+    <text x="26" y="118" class="code-txt" fill="#b45309">logs_host{id}_{UTC}.parquet (snappy)</text>
+    <text x="14" y="138" class="step-txt">3. Rejestracja pliku w tabeli LogArchive oraz</text>
+    <text x="26" y="153" class="step-txt">aktualizacja LogSource.last_fetch = UTC now</text>
+  </g>
+
+  <!-- Strzałka łącząca Krok 3 (góra-prawo) -> Krok 4 (dół-prawo lub przejście w dół) -->
+  <!-- Prowadzimy czytelnie z dołu Kroku 3 w dół do Kroku 4 po prawej albo łącznikiem do lewej? -->
+  <!-- Lepiej: Krok 4 pod Krokiem 3? NIE: naturalne czytanie od lewej do prawej z wyraźną szyną powrotną lub układ 3 -> 4 pod spodem (od prawej do lewej lub szyna)! -->
+  <!-- Zróbmy wyraźną szynę przejścia z dołu Kroku 3 do góry Kroku 4 po lewej z etykietą "filename (.parquet)" -->
+  <path d="M 970 258 L 970 286 L 110 286 L 110 330" fill="none" stroke="#d97706" stroke-width="2.3" stroke-dasharray="6,4" marker-end="url(#ar-amber)" />
+  <rect x="485" y="275" width="210" height="20" rx="4" fill="#fffbeb" stroke="#fcd34d" />
+  <text x="590" y="289" text-anchor="middle" class="code-txt" fill="#b45309">przekazanie filename (.parquet)</text>
+
+  <!-- ========================================================================= -->
+  <!-- PASMO DOLNE: ETAP 4 (KORELACJA SOC W PANDAS, REPUTACJA IP I ALERTY)       -->
+  <!-- ========================================================================= -->
+  <rect x="16" y="306" width="1128" height="230" rx="10" fill="#fef2f2" stroke="#fecaca" stroke-width="1.2" />
+  <text x="140" y="324" class="band-lbl" fill="#b91c1c">ETAP 4 • WIELOWARSTWOWA KORELACJA SOC W PANDAS, REPUTACJA IP ORAZ ZAPIS ALERTÓW</text>
+
+  <!-- KROK 4 -->
+  <g transform="translate(28, 336)" filter="url(#sh)">
+    <rect x="0" y="0" width="328" height="184" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.4" />
+    <path d="M 0 8 Q 0 0 8 0 L 320 0 Q 328 0 328 8 L 328 26 L 0 26 Z" fill="#dc2626" />
+    <text x="164" y="17" text-anchor="middle" class="step-hdr">KROK 4 • FILTRACJA I REPUTACJA IP (IoC)</text>
+
+    <text x="14" y="45" class="step-main">Wczytanie Parquet i tabela IPRegistry</text>
+    <text x="14" y="64" class="step-txt">1. Pominięcie wpisów bez adresu sieciowego:</text>
+    <text x="26" y="79" class="code-txt" fill="#475569">IGNORED_LOCAL_SOURCES ("", "-", "LOCAL"...)</text>
+    <text x="14" y="98" class="step-txt">2. Sprawdzenie każdego source_ip w IPRegistry:</text>
+    <text x="22" y="115" class="step-txt">• brak w bazie ➔ dodaj jako <tspan class="code-txt" fill="#b45309">UNKNOWN</tspan></text>
+    <text x="22" y="132" class="step-txt">• <tspan class="code-txt" fill="#047857">TRUSTED</tspan> ➔ pomiń alert (lub poziom INFO)</text>
+    <text x="22" y="149" class="step-txt">• <tspan class="code-txt" fill="#b45309">UNKNOWN</tspan> ➔ domyślny poziom <tspan class="code-txt" fill="#b45309">WARNING</tspan></text>
+    <text x="22" y="166" class="step-txt">• <tspan class="code-txt" fill="#dc2626">BANNED</tspan>  ➔ natychmiastowy <tspan class="code-txt" fill="#dc2626">CRITICAL</tspan></text>
+  </g>
+
+  <!-- Strzałka 4 -> 5 -->
+  <line x1="356" y1="428" x2="410" y2="428" stroke="#dc2626" stroke-width="2.4" marker-end="url(#ar-red)" />
+  <text x="383" y="419" text-anchor="middle" class="code-txt" fill="#b91c1c">DataFrame</text>
+
+  <!-- KROK 5 -->
+  <g transform="translate(416, 336)" filter="url(#sh)">
+    <rect x="0" y="0" width="340" height="184" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.4" />
+    <path d="M 0 8 Q 0 0 8 0 L 332 0 Q 340 0 340 8 L 340 26 L 0 26 Z" fill="#dc2626" />
+    <text x="170" y="17" text-anchor="middle" class="step-hdr">KROK 5 • REGUŁY KORELACJI INCYDENTÓW SOC</text>
+
+    <text x="14" y="45" class="step-main">Analiza okien czasowych i celów ataku</text>
+    <text x="14" y="65" class="step-txt">1. <tspan font-weight="700">Brute-Force (okno ruchome 5 min):</tspan></text>
+    <text x="26" y="81" class="step-txt">&gt;= 5 błędnych prób z IP ➔ <tspan class="code-txt" fill="#dc2626">BRUTE_FORCE (CRITICAL)</tspan></text>
+    <text x="14" y="101" class="step-txt">2. <tspan font-weight="700">Konta uprzywilejowane (root / admin):</tspan></text>
+    <text x="26" y="117" class="step-txt">&gt;= 3 próby w 5 min ➔ <tspan class="code-txt" fill="#dc2626">PRIVILEGED_ACCOUNT_ATTACK</tspan></text>
+    <text x="14" y="137" class="step-txt">3. <tspan font-weight="700">Korelacja międzyhostowa (ostatnie 30 min):</tspan></text>
+    <text x="26" y="153" class="step-txt">alert z tego IP na innej maszynie ➔ <tspan class="code-txt" fill="#dc2626">CROSS_HOST_ATTACK</tspan></text>
+    <text x="26" y="169" class="step-txt">+ automatyczna zmiana statusu IP na <tspan class="code-txt" fill="#dc2626">BANNED</tspan></text>
+  </g>
+
+  <!-- Strzałka 5 -> 6 -->
+  <line x1="756" y1="428" x2="802" y2="428" stroke="#059669" stroke-width="2.4" marker-end="url(#ar-green)" />
+  <text x="779" y="419" text-anchor="middle" class="code-txt" fill="#047857">list[Alert]</text>
+
+  <!-- KROK 6 -->
+  <g transform="translate(808, 336)" filter="url(#sh)">
+    <rect x="0" y="0" width="324" height="184" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.5" />
+    <path d="M 0 8 Q 0 0 8 0 L 316 0 Q 324 0 324 8 L 324 26 L 0 26 Z" fill="#059669" />
+    <text x="162" y="17" text-anchor="middle" class="step-hdr">KROK 6 • ZAPIS W BAZIE I PREZENTACJA W UI</text>
+
+    <text x="14" y="45" class="step-main">Utrwalenie incydentów i odświeżenie widoku</text>
+    <text x="14" y="66" class="step-txt">1. Zapis wykrytych obiektów <tspan class="code-txt" fill="#047857">Alert</tspan> oraz</text>
+    <text x="26" y="82" class="step-txt">zmian reputacji <tspan class="code-txt" fill="#047857">IPRegistry</tspan> w bazie SQLite</text>
+    <text x="14" y="103" class="step-txt">2. Zwrot podsumowania <tspan class="code-txt" fill="#047857">LogFetchResponse</tspan>:</text>
+    <text x="26" y="119" class="code-txt" fill="#334155">fetched_records, archive_file, alerts_created</text>
+    <text x="14" y="140" class="step-txt">3. Odświeżenie liczników KPI, tabeli alertów</text>
+    <text x="26" y="156" class="step-txt">i podglądu <tspan class="code-txt" fill="#334155">&lt;dialog&gt; raw_log</tspan> (tylko textContent)</text>
+  </g>
+</svg>

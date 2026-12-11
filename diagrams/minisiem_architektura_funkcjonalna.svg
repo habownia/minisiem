@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 470" width="100%" height="100%">
+  <defs>
+    <style>
+      .title { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 15px; font-weight: 800; fill: #0f172a; }
+      .subtitle { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11.5px; fill: #475569; }
+      .zone-hdr { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11.5px; font-weight: 800; fill: #ffffff; letter-spacing: 0.4px; }
+      .card-hdr { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12.2px; font-weight: 800; fill: #0f172a; }
+      .card-txt { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 10.6px; fill: #334155; }
+      .pill { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; }
+      .arr-lbl { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 10.2px; font-weight: 700; }
+      .arr-sub { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 9.5px; fill: #475569; }
+    </style>
+
+    <filter id="shadow" x="-2%" y="-3%" width="104%" height="108%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-opacity="0.07" />
+    </filter>
+
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#334155" />
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0284c7" />
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669" />
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#7c3aed" />
+    </marker>
+  </defs>
+
+  <!-- Tło główne -->
+  <rect x="0" y="0" width="1160" height="470" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" />
+
+  <!-- Nagłówek diagramu -->
+  <text x="24" y="28" class="title">Architektura Funkcjonalna Systemu miniSIEM — Przepływ Informacji i Role Użytkowników</text>
+  <text x="24" y="46" class="subtitle">Centralne monitorowanie kondycji maszyn, dowodowa archiwizacja logów bezpieczeństwa oraz korelacja incydentów SOC</text>
+
+  <!-- ========================================================================= -->
+  <!-- STREFA 1: MONITOROWANA INFRASTRUKTURA (LEWA)                              -->
+  <!-- ========================================================================= -->
+  <g transform="translate(20, 64)" filter="url(#shadow)">
+    <rect x="0" y="0" width="246" height="384" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.4" />
+    <path d="M 0 10 Q 0 0 10 0 L 236 0 Q 246 0 246 10 L 246 30 L 0 30 Z" fill="#334155" />
+    <text x="123" y="20" text-anchor="middle" class="zone-hdr">1. MONITOROWANE MASZYNY</text>
+
+    <!-- Karta Hosta Lokalnego -->
+    <rect x="14" y="46" width="218" height="148" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" />
+    <rect x="24" y="56" width="112" height="20" rx="4" fill="#e0f2fe" stroke="#7dd3fc" />
+    <text x="80" y="70" text-anchor="middle" class="pill" fill="#0369a1">TRYB: LOCAL</text>
+    <text x="24" y="96" class="card-hdr">Maszyna Lokalna</text>
+    <text x="24" y="114" class="card-txt">(np. stacja Windows / Linux)</text>
+    <text x="24" y="136" class="card-txt">• Parametry CPU, RAM, dysku</text>
+    <text x="24" y="153" class="card-txt">• Czas pracy systemu (uptime)</text>
+    <text x="24" y="170" class="card-txt">• Lokalne dzienniki logowań</text>
+
+    <!-- Karta Hosta Zdalnego -->
+    <rect x="14" y="212" width="218" height="154" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" />
+    <rect x="24" y="222" width="134" height="20" rx="4" fill="#ede9fe" stroke="#c4b5fd" />
+    <text x="91" y="236" text-anchor="middle" class="pill" fill="#6d28d9">TRYB: ZDALNY (SSH)</text>
+    <text x="24" y="262" class="card-hdr">Maszyny Zdalne / VM</text>
+    <text x="24" y="280" class="card-txt">(np. serwer Linux / macOS / Win)</text>
+    <text x="24" y="302" class="card-txt">• Szyfrowany kanał sieciowy</text>
+    <text x="24" y="319" class="card-txt">• Zdalny odczyt stanu zasobów</text>
+    <text x="24" y="336" class="card-txt">• Dzienniki usług SSH i sudo</text>
+  </g>
+
+  <!-- Strzałki: Infrastruktura -> Serwer miniSIEM -->
+  <text x="312" y="168" text-anchor="middle" class="arr-lbl" fill="#0284c7">Odczyt lokalny</text>
+  <line x1="266" y1="180" x2="354" y2="180" stroke="#0284c7" stroke-width="2.3" marker-end="url(#arr-blue)" />
+  <text x="312" y="196" text-anchor="middle" class="arr-sub">metryki + logi OS</text>
+
+  <text x="312" y="310" text-anchor="middle" class="arr-lbl" fill="#7c3aed">Kanał SSH</text>
+  <line x1="266" y1="322" x2="354" y2="322" stroke="#7c3aed" stroke-width="2.3" marker-end="url(#arr-purple)" />
+  <text x="312" y="338" text-anchor="middle" class="arr-sub">metryki + logi zdalne</text>
+
+  <!-- ========================================================================= -->
+  <!-- STREFA 2: CENTRALNY SERWER miniSIEM (ŚRODEK)                              -->
+  <!-- ========================================================================= -->
+  <g transform="translate(360, 64)" filter="url(#shadow)">
+    <rect x="0" y="0" width="456" height="384" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.6" />
+    <path d="M 0 10 Q 0 0 10 0 L 446 0 Q 456 0 456 10 L 456 30 L 0 30 Z" fill="#0284c7" />
+    <text x="228" y="20" text-anchor="middle" class="zone-hdr">2. CENTRALNY SERWER miniSIEM (PRZETWARZANIE I KORELACJA)</text>
+
+    <!-- Moduł A: Kolektor -->
+    <rect x="16" y="46" width="202" height="142" rx="8" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.3" />
+    <text x="28" y="68" class="card-hdr" fill="#0369a1">A. Kolektor Telemetrii i Logów</text>
+    <text x="28" y="88" class="card-txt">• Kontrola progów obciążenia</text>
+    <text x="28" y="104" class="card-txt">  maszyn (OK / WARNING)</text>
+    <text x="28" y="124" class="card-txt">• Przyrostowy pobór nowych</text>
+    <text x="28" y="140" class="card-txt">  zdarzeń od ostatniego odczytu</text>
+    <text x="28" y="160" class="card-txt">• Normalizacja różnych logów</text>
+    <text x="28" y="176" class="card-txt">  do wspólnego formatu</text>
+
+    <!-- Strzałka A -> B -->
+    <line x1="218" y1="116" x2="238" y2="116" stroke="#d97706" stroke-width="2.2" marker-end="url(#arr-amber)" />
+
+    <!-- Moduł B: Archiwum Dowodowe -->
+    <rect x="242" y="46" width="198" height="142" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.3" />
+    <text x="254" y="68" class="card-hdr" fill="#b45309">B. Archiwum Dowodowe</text>
+    <text x="254" y="88" class="card-txt">• Trwały zapis każdej pobranej</text>
+    <text x="254" y="104" class="card-txt">  paczki logów w plikach</text>
+    <text x="254" y="120" class="card-txt">  kolumnowych przed analizą</text>
+    <text x="254" y="142" class="card-txt">• Zachowanie oryginalnego</text>
+    <text x="254" y="158" class="card-txt">  wpisu źródłowego (raw_log)</text>
+    <text x="254" y="174" class="card-txt">  do celów audytu i śledztwa</text>
+
+    <!-- Strzałka B -> C (w dół) -->
+    <line x1="341" y1="188" x2="341" y2="216" stroke="#d97706" stroke-width="2.2" marker-end="url(#arr-amber)" />
+
+    <!-- Moduł D: Baza Operacyjna i Rejestr Reputacji IP -->
+    <rect x="16" y="220" width="202" height="148" rx="8" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.3" />
+    <text x="28" y="242" class="card-hdr" fill="#047857">D. Baza i Rejestr Reputacji IP</text>
+    <text x="28" y="262" class="card-txt">• Ewidencja monitorowanych</text>
+    <text x="28" y="278" class="card-txt">  maszyn i historii pobrań</text>
+    <text x="28" y="298" class="card-txt">• Reputacja IP (Threat Intel):</text>
+    <text x="28" y="315" class="pill" fill="#047857">  TRUSTED • UNKNOWN • BANNED</text>
+    <text x="28" y="335" class="card-txt">• Baza wykrytych alertów</text>
+    <text x="28" y="351" class="card-txt">  (INFO / WARNING / CRITICAL)</text>
+
+    <!-- Strzałka dwukierunkowa C <-> D -->
+    <line x1="242" y1="282" x2="220" y2="282" stroke="#059669" stroke-width="2.2" marker-end="url(#arr-green)" />
+    <line x1="218" y1="308" x2="240" y2="308" stroke="#334155" stroke-width="1.8" marker-end="url(#arr-slate)" />
+
+    <!-- Moduł C: Silnik Korelacji SOC -->
+    <rect x="242" y="220" width="198" height="148" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3" />
+    <text x="254" y="242" class="card-hdr" fill="#b91c1c">C. Silnik Korelacji SOC</text>
+    <text x="254" y="262" class="card-txt">• Ocena reputacji źródłowego IP</text>
+    <text x="254" y="280" class="card-txt">• Detekcja serii Brute-Force</text>
+    <text x="254" y="296" class="card-txt">  w ruchomym oknie 5 minut</text>
+    <text x="254" y="314" class="card-txt">• Ochrona kont uprzywilejowanych</text>
+    <text x="254" y="332" class="card-txt">• Korelacja międzyhostowa (30m)</text>
+    <text x="254" y="348" class="card-txt">  z automatyczną blokadą IP</text>
+  </g>
+
+  <!-- Strzałki: Serwer miniSIEM <-> Panel Webowy -->
+  <text x="862" y="182" text-anchor="middle" class="arr-lbl" fill="#0f172a">REST API</text>
+  <line x1="816" y1="195" x2="902" y2="195" stroke="#334155" stroke-width="2.3" marker-end="url(#arr-slate)" />
+  <line x1="904" y1="214" x2="818" y2="214" stroke="#0284c7" stroke-width="2.1" marker-end="url(#arr-blue)" />
+  <text x="862" y="232" text-anchor="middle" class="arr-sub">kontrola ról</text>
+  <text x="862" y="245" text-anchor="middle" class="arr-sub">(RBAC + sesja)</text>
+
+  <!-- ========================================================================= -->
+  <!-- STREFA 3: PANEL WEBOWY I ROLE OPERATORÓW (PRAWA)                          -->
+  <!-- ========================================================================= -->
+  <g transform="translate(908, 64)" filter="url(#shadow)">
+    <rect x="0" y="0" width="232" height="384" rx="10" fill="#ffffff" stroke="#0f172a" stroke-width="1.4" />
+    <path d="M 0 10 Q 0 0 10 0 L 222 0 Q 232 0 232 10 L 232 30 L 0 30 Z" fill="#0f172a" />
+    <text x="116" y="20" text-anchor="middle" class="zone-hdr">3. PANEL OPERATORA (WWW)</text>
+
+    <!-- Rola Analityk SOC -->
+    <rect x="14" y="46" width="204" height="152" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" />
+    <rect x="24" y="56" width="132" height="20" rx="4" fill="#e0f2fe" stroke="#7dd3fc" />
+    <text x="90" y="70" text-anchor="middle" class="pill" fill="#0369a1">ROLA: ANALYST</text>
+    <text x="24" y="95" class="card-hdr">Widok: Monitoring</text>
+    <text x="24" y="115" class="card-txt">• Podgląd kondycji maszyn</text>
+    <text x="24" y="132" class="card-txt">• Wyzwalanie poboru logów</text>
+    <text x="24" y="149" class="card-txt">• Filtrowanie tabeli alertów</text>
+    <text x="24" y="166" class="card-txt">• Inspekcja wpisu źródłowego</text>
+    <text x="24" y="183" class="card-txt">  w oknie modalnym (raw_log)</text>
+
+    <!-- Rola Administrator -->
+    <rect x="14" y="212" width="204" height="156" rx="8" fill="#fefce8" stroke="#fde047" stroke-width="1.2" />
+    <rect x="24" y="222" width="122" height="20" rx="4" fill="#fef3c7" stroke="#f59e0b" />
+    <text x="85" y="236" text-anchor="middle" class="pill" fill="#b45309">ROLA: ADMIN</text>
+    <text x="24" y="261" class="card-hdr">Monitoring + Konfiguracja</text>
+    <text x="24" y="281" class="card-txt">• Pełne uprawnienia Analityka</text>
+    <text x="24" y="298" class="card-txt">• Dodawanie i edycja maszyn</text>
+    <text x="24" y="315" class="card-txt">• Ręczna klasyfikacja adresów</text>
+    <text x="24" y="332" class="card-txt">  w Rejestrze Reputacji IP</text>
+    <text x="24" y="349" class="card-txt">  (TRUSTED / BANNED)</text>
+  </g>
+</svg>
