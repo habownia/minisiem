@@ -9,9 +9,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
-from app.models.siem import Host
+from app.models.siem import Host, IPRegistry, utc_now
 from app.models.user import User
-from app.schemas.siem import HostCreate, HostResponse, HostUpdate
+from app.schemas.siem import (
+    HostCreate,
+    HostResponse,
+    HostUpdate,
+    IOCCreate,
+    IOCResponse,
+    IOCUpdate,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -174,6 +181,7 @@ def _require_admin(current_user: User) -> None:
 
 @router.get(
     "/iocs",
+    response_model=list[IOCResponse],
     status_code=status.HTTP_200_OK,
     tags=["IP Registry (IoC)"],
     summary="Pobranie listy wpisów z rejestru adresów IP",
@@ -182,55 +190,84 @@ def list_iocs(
     db: Session = Depends(get_db),
     # Wymuszenie aktywnej sesji JWT (brak sesji -> HTTP 401)
     current_user: User = Depends(get_current_user),
-):
-    # TODO (Etap 1): Zwróć listę wpisów rejestru IP posortowaną malejąco wg czasu ostatniej aktywności (`IOCResponse`).
-    _ = (db, current_user)
-    return []
+) -> list[IPRegistry]:
+    _ = current_user
+    # Sortowanie od najnowszej aktywności ułatwia analitykowi szybki przegląd świeżych IoC
+    stmt = select(IPRegistry).order_by(IPRegistry.last_seen.desc(), IPRegistry.id.desc())
+    return list(db.scalars(stmt).all())
 
 
 @router.post(
     "/iocs",
+    response_model=IOCResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["IP Registry (IoC)"],
     summary="Dodanie nowego adresu IP do rejestru (TRUSTED / BANNED / UNKNOWN)",
 )
 def create_ioc(
-    payload: dict,
+    payload: IOCCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> IPRegistry:
     # Operacja modyfikująca rejestr IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
     _require_admin(current_user)
-    # TODO (Etap 1): Zmień typ `payload` na `IOCCreate`, dodaj `response_model=IOCResponse`,
-    # sprawdź unikalność `ip_address` (400 Bad Request przy duplikacie) i zapisz rekord `IPRegistry`.
-    _ = (payload, db)
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Endpoint POST /api/iocs oczekuje na implementację w Etapie 1 (routers/siem.py).",
+
+    # Zapobiegamy naruszeniu ograniczenia UNIQUE na ip_address czytelnym błędem 400
+    existing = db.scalars(
+        select(IPRegistry).where(IPRegistry.ip_address == payload.ip_address)
+    ).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Adres IP {payload.ip_address} znajduje się już w rejestrze.",
+        )
+
+    ioc = IPRegistry(
+        ip_address=payload.ip_address,
+        status=payload.status,
+        notes=payload.notes.strip() if payload.notes else None,
+        last_seen=utc_now(),
     )
+    db.add(ioc)
+    db.commit()
+    db.refresh(ioc)
+    return ioc
 
 
 @router.put(
     "/iocs/{ioc_id}",
+    response_model=IOCResponse,
     status_code=status.HTTP_200_OK,
     tags=["IP Registry (IoC)"],
     summary="Aktualizacja statusu lub notatki dla adresu IP",
 )
 def update_ioc(
     ioc_id: int,
-    payload: dict,
+    payload: IOCUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> IPRegistry:
     # Operacja modyfikująca rejestr IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
     _require_admin(current_user)
-    # TODO (Etap 1): Zmień typ `payload` na `IOCUpdate`, dodaj `response_model=IOCResponse`,
-    # pobierz rekord `IPRegistry` (404 jeśli brak), zaktualizuj pola oraz `last_seen` (UTC) i zapisz zmiany.
-    _ = (ioc_id, payload, db)
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Endpoint PUT /api/iocs/{ioc_id} oczekuje na implementację w Etapie 1 (routers/siem.py).",
-    )
+
+    ioc = db.get(IPRegistry, ioc_id)
+    if not ioc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Nie znaleziono wpisu IoC o ID={ioc_id}.",
+        )
+
+    if payload.status is not None:
+        ioc.status = payload.status
+    # Sprawdzamy model_fields_set, aby jawne przekazanie null wyczyściło notatkę, a pominięcie jej nie nadpisywało
+    if "notes" in payload.model_fields_set:
+        ioc.notes = payload.notes.strip() if payload.notes else None
+
+    # Każda modyfikacja przez administratora odświeża znacznik czasu UTC ostatniej zmiany
+    ioc.last_seen = utc_now()
+    db.commit()
+    db.refresh(ioc)
+    return ioc
 
 
 @router.delete(
@@ -246,12 +283,17 @@ def delete_ioc(
 ) -> Response:
     # Operacja usuwania wpisu IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
     _require_admin(current_user)
-    # TODO (Etap 1): Pobierz rekord `IPRegistry` (404 jeśli brak), usuń go z bazy i zwróć 204 No Content.
-    _ = (ioc_id, db)
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Endpoint DELETE /api/iocs/{ioc_id} oczekuje na implementację w Etapie 1 (routers/siem.py).",
-    )
+
+    ioc = db.get(IPRegistry, ioc_id)
+    if not ioc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Nie znaleziono wpisu IoC o ID={ioc_id}.",
+        )
+
+    db.delete(ioc)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # =====================================================================
