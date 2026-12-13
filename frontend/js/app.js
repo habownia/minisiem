@@ -285,8 +285,18 @@ function renderHostsAdminTable(hosts) {
 }
 
 // =====================================================================
-// TODO (Etap 1): Tabela oraz formularz Rejestru Reputacji IP (IoC)
+// Rejestr Reputacji IP (IoC)
 // =====================================================================
+
+/**
+ * Formatuje znacznik czasu ISO 8601 do czytelnej postaci UTC (np. "2026-12-13 18:56:30 UTC").
+ */
+function formatUtcTimestamp(isoValue) {
+  if (!isoValue) return "-";
+  const date = new Date(isoValue);
+  if (Number.isNaN(date.getTime())) return String(isoValue);
+  return `${date.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
 
 function renderIocsAdminTable(iocs) {
   const tbody = document.querySelector("#iocListAdmin");
@@ -309,10 +319,74 @@ function renderIocsAdminTable(iocs) {
     return;
   }
 
-  // TODO (Etap 1): Zbuduj wiersze tabeli `#iocListAdmin` wzorując się na `renderHostsAdminTable`:
-  // - wyświetl `ip_address`, odznakę `status` (`badge-trusted` / `badge-banned` / `badge-unknown`),
-  //   `notes` oraz czytelny znacznik `last_seen`,
-  // - dodaj akcje zmiany statusu (`iocsApi.update`) oraz usunięcia (`askDeleteConfirmation` + `iocsApi.remove`).
+  for (const ioc of iocs) {
+    const statusValue = String(ioc.status || "UNKNOWN").toUpperCase();
+    const statusBadgeClass = `badge-${statusValue.toLowerCase()}`;
+
+    // Lista wyboru statusu pozwala administratorowi szybko przełączać TRUSTED / BANNED / UNKNOWN
+    const statusSelect = createEl("select", {
+      className: "siem-btn",
+      attrs: { "aria-label": `Zmień status reputacji dla ${ioc.ip_address}` },
+      children: ["TRUSTED", "BANNED", "UNKNOWN"].map((opt) =>
+        createEl("option", { text: opt, attrs: { value: opt } })
+      ),
+    });
+    statusSelect.value = statusValue;
+
+    statusSelect.addEventListener("change", async () => {
+      const nextStatus = statusSelect.value;
+      showConfigStatus("");
+      try {
+        await iocsApi.update(ioc.id, { status: nextStatus });
+        showConfigStatus(`Zmieniono status IP ${ioc.ip_address} na ${nextStatus}.`, "success");
+        await loadIocsAdmin();
+      } catch (err) {
+        statusSelect.value = statusValue;
+        showConfigStatus(err.message, "error");
+      }
+    });
+
+    const deleteBtn = createEl("button", {
+      className: ["siem-btn", "siem-btn-danger"],
+      text: "Usuń",
+      attrs: { type: "button" },
+    });
+    deleteBtn.addEventListener("click", () => {
+      askDeleteConfirmation(
+        `Czy na pewno chcesz usunąć adres IP "${ioc.ip_address}" z rejestru reputacji?`,
+        async () => {
+          await iocsApi.remove(ioc.id);
+          showConfigStatus(`Usunięto wpis IP ${ioc.ip_address}.`, "success");
+          await loadIocsAdmin();
+        }
+      );
+    });
+
+    const row = createEl("tr", {
+      children: [
+        createEl("td", { className: "siem-mono", text: ioc.ip_address }),
+        createEl("td", {
+          children: [
+            createEl("span", {
+              className: ["siem-badge", statusBadgeClass],
+              text: statusValue,
+            }),
+          ],
+        }),
+        createEl("td", { text: ioc.notes || "-" }),
+        createEl("td", { className: "siem-mono", text: formatUtcTimestamp(ioc.last_seen) }),
+        createEl("td", {
+          children: [
+            createEl("div", {
+              className: "siem-host-actions",
+              children: [statusSelect, deleteBtn],
+            }),
+          ],
+        }),
+      ],
+    });
+    tbody.appendChild(row);
+  }
 }
 
 async function loadIocsAdmin() {
