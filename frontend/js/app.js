@@ -29,6 +29,7 @@ import { createEl, clearContainer } from "./dom.js";
 
 let cachedHosts = [];
 let pendingDeleteAction = null;
+let currentUserRole = null; // Zapamiętana rola zalogowanego operatora do kontroli widoku Konfiguracji (RBAC)
 
 // =====================================================================
 // POMOCNICZE BANERY STATUSU I OKNO POTWIERDZENIA (<dialog>)
@@ -73,7 +74,8 @@ function setActiveView(viewName) {
   const navDashboard = document.querySelector("#navDashboard");
   const navConfig = document.querySelector("#navConfig");
 
-  if (viewName === "config") {
+  // Ochrona po stronie klienta (RBAC): analityk nie może przełączyć się do widoku konfiguracji
+  if (viewName === "config" && currentUserRole === "ADMIN") {
     viewDashboard?.classList.add("hidden");
     viewConfig?.classList.remove("hidden");
     navDashboard?.classList.remove("active");
@@ -547,16 +549,19 @@ export function initApp() {
 
   // Subskrypcje sesji (muszą być zarejestrowane przed wywołaniem initAuth() w main.js!)
   onLoginSuccess((user) => {
+    currentUserRole = user?.role || null;
     guestNotice?.classList.add("hidden");
     navTabs?.classList.remove("hidden");
-    // TODO (Etap 1 — RBAC w UI): Ukryj przycisk zakładki `#navConfig`
-    // klasą `.hidden`, jeżeli `user?.role !== "ADMIN"` (i odkryj go dla roli `"ADMIN"`).
+    // RBAC w UI (OWASP A01:2025): zakładka Konfiguracja widoczna wyłącznie dla administratora (ADMIN)
+    document.querySelector("#navConfig")?.classList.toggle("hidden", currentUserRole !== "ADMIN");
     setActiveView("dashboard");
     refreshAllData();
   });
 
   onLogoutSuccess(() => {
+    currentUserRole = null;
     navTabs?.classList.add("hidden");
+    document.querySelector("#navConfig")?.classList.add("hidden");
     document.querySelector("#viewDashboard")?.classList.add("hidden");
     document.querySelector("#viewConfig")?.classList.add("hidden");
     guestNotice?.classList.remove("hidden");

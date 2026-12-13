@@ -160,12 +160,17 @@ def delete_host(
 
 
 # =====================================================================
-# 2. TODO (Etap 1): Rejestr reputacji adresów IP (/api/iocs)
-#    Na wzór sekcji /api/hosts zabezpiecz wszystkie trasy przez Depends(get_current_user),
-#    a w POST / PUT / DELETE dodatkowo sprawdź `if current_user.role != "ADMIN":` (403 Forbidden).
-#    Po dodaniu modelu IPRegistry i schematów IOC* podepnij response_model
-#    oraz typy payload: IOCCreate / IOCUpdate.
+# 2. Rejestr reputacji adresów IP (/api/iocs) — zabezpieczony RBAC
 # =====================================================================
+
+def _require_admin(current_user: User) -> None:
+    """Weryfikuje rolę ADMIN przed wykonaniem operacji modyfikującej konfigurację (OWASP A01:2025)."""
+    if current_user.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Brak uprawnień administratora (wymagana rola ADMIN).",
+        )
+
 
 @router.get(
     "/iocs",
@@ -175,10 +180,11 @@ def delete_host(
 )
 def list_iocs(
     db: Session = Depends(get_db),
-    # TODO (Etap 1 — RBAC): wymuś aktywną sesję przez Depends(get_current_user)
+    # Wymuszenie aktywnej sesji JWT (brak sesji -> HTTP 401)
+    current_user: User = Depends(get_current_user),
 ):
     # TODO (Etap 1): Zwróć listę wpisów rejestru IP posortowaną malejąco wg czasu ostatniej aktywności (`IOCResponse`).
-    _ = db
+    _ = (db, current_user)
     return []
 
 
@@ -191,8 +197,10 @@ def list_iocs(
 def create_ioc(
     payload: dict,
     db: Session = Depends(get_db),
-    # TODO (Etap 1 — RBAC): dodaj Depends(get_current_user) i sprawdź `if current_user.role != "ADMIN":` (403)
+    current_user: User = Depends(get_current_user),
 ):
+    # Operacja modyfikująca rejestr IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
+    _require_admin(current_user)
     # TODO (Etap 1): Zmień typ `payload` na `IOCCreate`, dodaj `response_model=IOCResponse`,
     # sprawdź unikalność `ip_address` (400 Bad Request przy duplikacie) i zapisz rekord `IPRegistry`.
     _ = (payload, db)
@@ -212,8 +220,10 @@ def update_ioc(
     ioc_id: int,
     payload: dict,
     db: Session = Depends(get_db),
-    # TODO (Etap 1 — RBAC): dodaj Depends(get_current_user) i sprawdź `if current_user.role != "ADMIN":` (403)
+    current_user: User = Depends(get_current_user),
 ):
+    # Operacja modyfikująca rejestr IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
+    _require_admin(current_user)
     # TODO (Etap 1): Zmień typ `payload` na `IOCUpdate`, dodaj `response_model=IOCResponse`,
     # pobierz rekord `IPRegistry` (404 jeśli brak), zaktualizuj pola oraz `last_seen` (UTC) i zapisz zmiany.
     _ = (ioc_id, payload, db)
@@ -232,8 +242,10 @@ def update_ioc(
 def delete_ioc(
     ioc_id: int,
     db: Session = Depends(get_db),
-    # TODO (Etap 1 — RBAC): dodaj Depends(get_current_user) i sprawdź `if current_user.role != "ADMIN":` (403)
+    current_user: User = Depends(get_current_user),
 ) -> Response:
+    # Operacja usuwania wpisu IoC dozwolona wyłącznie dla roli ADMIN (403 dla ANALYST)
+    _require_admin(current_user)
     # TODO (Etap 1): Pobierz rekord `IPRegistry` (404 jeśli brak), usuń go z bazy i zwróć 204 No Content.
     _ = (ioc_id, db)
     raise HTTPException(
@@ -244,7 +256,6 @@ def delete_ioc(
 
 # =====================================================================
 # 3. TODO (Etapy 2–4): Telemetria, 6-etapowy potok ETL logów oraz odczyt alertów
-#    Pamiętaj o egzekwowaniu autoryzacji Depends(get_current_user) na każdej trasie!
 # =====================================================================
 
 @router.get(
@@ -256,14 +267,15 @@ def delete_ioc(
 def get_host_telemetry(
     host_id: int,
     db: Session = Depends(get_db),
-    # TODO (Etap 1/2 — RBAC): wymuś aktywną sesję przez Depends(get_current_user)
+    # Wymuszenie aktywnej sesji JWT (ADMIN i ANALYST mają prawo odczytu telemetrii)
+    current_user: User = Depends(get_current_user),
 ):
     """
     TODO (Etap 2):
     Pobierz bieżącą telemetrię wskazanej maszyny i zwróć `TelemetryResponse`
     zgodnie z kontraktem w `miniSIEM_specyfikacja.md` (Sekcja 3.4 i Etap 2).
     """
-    _ = (host_id, db)
+    _ = (host_id, db, current_user)
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail="Endpoint telemetrii oczekuje na implementację w Etapie 2 (routers/siem.py).",
@@ -279,7 +291,8 @@ def get_host_telemetry(
 def collect_and_analyze_logs(
     host_id: int,
     db: Session = Depends(get_db),
-    # TODO (Etap 1/3 — RBAC): wymuś aktywną sesję przez Depends(get_current_user)
+    # Wymuszenie aktywnej sesji JWT (uruchomienie analizy dostępne dla ról ADMIN i ANALYST)
+    current_user: User = Depends(get_current_user),
 ):
     """
     TODO (Etap 3 i Etap 4 — Orkiestracja 6-etapowego potoku ETL i korelacji SOC):
@@ -295,7 +308,7 @@ def collect_and_analyze_logs(
       - Krok 6 (Etap 4): zapisz wygenerowane obiekty `Alert` w bazie (`db.commit()`) i zwróć
                          `LogFetchResponse(host_id=..., fetched_records=..., archive_file=..., alerts_created=...)`.
     """
-    _ = (host_id, db)
+    _ = (host_id, db, current_user)
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail="Potok pobierania i analizy logów oczekuje na implementację w Etapie 3 i 4 (routers/siem.py).",
@@ -312,12 +325,13 @@ def list_alerts(
     severity: str | None = Query(default=None, description="Filtr poziomu: INFO, WARNING lub CRITICAL"),
     host_id: int | None = Query(default=None, description="Filtr identyfikatora maszyny"),
     db: Session = Depends(get_db),
-    # TODO (Etap 1/4 — RBAC): wymuś aktywną sesję przez Depends(get_current_user)
+    # Wymuszenie aktywnej sesji JWT (odczyt alertów dostępny dla ról ADMIN i ANALYST)
+    current_user: User = Depends(get_current_user),
 ):
     """
     TODO (Etap 4):
     Zwróć listę alertów (`list[AlertResponse]`) posortowaną od najnowszych,
     z uwzględnieniem opcjonalnych filtrów `severity` oraz `host_id`.
     """
-    _ = (severity, host_id, db)
+    _ = (severity, host_id, db, current_user)
     return []
