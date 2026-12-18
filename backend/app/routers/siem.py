@@ -19,7 +19,9 @@ from app.schemas.siem import (
     IOCCreate,
     IOCResponse,
     IOCUpdate,
+    LogFetchResponse,
 )
+from app.services.log_analyzer import LogAnalyzer
 
 router = APIRouter(prefix="/api")
 
@@ -325,8 +327,43 @@ def get_host_telemetry(
     )
 
 
+def _analyze_and_save_alerts(
+    db: Session,
+    host_id: int,
+    fetched_records: int,
+    filename: str | None,
+) -> LogFetchResponse:
+    """
+    Kroki 4–6 potoku ETL (Etap 4): uruchamia korelację Parquet w `LogAnalyzer`,
+    zapisuje utworzone alerty (oraz zmiany `IPRegistry`) w SQLite i zwraca `LogFetchResponse`.
+    """
+    if fetched_records <= 0 or not filename:
+        db.commit()  # Zatwierdza ewentualny stan źródła utworzony w Etapie 3 przy braku nowych logów
+        return LogFetchResponse(
+            host_id=host_id,
+            fetched_records=0,
+            archive_file=None,
+            alerts_created=0,
+        )
+
+    # Kroki 4–5: filtracja, reputacja IoC i reguły korelacji SOC w pandas
+    alerts = LogAnalyzer.analyze_parquet(db, host_id, filename)
+    # Krok 6: zapis wygenerowanych alertów i ewentualnego auto-bana IP w bazie SQLite
+    if alerts:
+        db.add_all(alerts)
+    db.commit()
+
+    return LogFetchResponse(
+        host_id=host_id,
+        fetched_records=fetched_records,
+        archive_file=filename,
+        alerts_created=len(alerts),
+    )
+
+
 @router.post(
     "/hosts/{host_id}/logs",
+    response_model=LogFetchResponse,
     status_code=status.HTTP_200_OK,
     tags=["Telemetry, Logs & Alerts"],
     summary="Uruchomienie przyrostowego pobrania logów, archiwizacji Parquet i korelacji pandas",
@@ -338,23 +375,19 @@ def collect_and_analyze_logs(
     current_user: User = Depends(get_current_user),
 ):
     """
-    TODO (Etap 3 i Etap 4 — Orkiestracja 6-etapowego potoku ETL i korelacji SOC):
-    Po dodaniu schematu podepnij `response_model=LogFetchResponse` i zrealizuj kolejno:
+    TODO (Etap 3 — Kroki 1–3 potoku ETL; Kroki 4–6 Etapu 4 są gotowe w `_analyze_and_save_alerts`):
       - Krok 1 (Etap 3): pobierz `Host` (404 jeśli brak) oraz odczytaj lub utwórz rekord `LogSource` (znacznik ostatniego odczytu `last_fetch`).
       - Krok 2 (Etap 3): wywołaj `LogCollector.collect_host_logs(host, last_fetch, ssh_client)`
                          (błędy SSH przechwytuj w `try ... except` -> HTTP 502/503).
       - Krok 3 (Etap 3): jeśli pobrano >= 1 rekord, najpierw zapisz archiwum przez
                          `LogAnalyzer.save_logs_to_parquet(records, host.id)`, dodaj wpis `LogArchive`
                          i zaktualizuj `LogSource.last_fetch` na bieżący czas UTC.
-      - Kroki 4–5 (Etap 4): wywołaj `LogAnalyzer.analyze_parquet(db, host.id, filename)`
-                            (filtracja, reputacja `IPRegistry` oraz reguły korelacji SOC w `pandas`).
-      - Krok 6 (Etap 4): zapisz wygenerowane obiekty `Alert` w bazie (`db.commit()`) i zwróć
-                         `LogFetchResponse(host_id=..., fetched_records=..., archive_file=..., alerts_created=...)`.
+      - Kroki 4–6 (Etap 4 — gotowe): `return _analyze_and_save_alerts(db, host.id, record_count, filename)`
     """
     _ = (host_id, db, current_user)
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Potok pobierania i analizy logów oczekuje na implementację w Etapie 3 i 4 (routers/siem.py).",
+        detail="Kroki 1–3 potoku pobierania logów oczekują na implementację w Etapie 3 (routers/siem.py).",
     )
 
 
