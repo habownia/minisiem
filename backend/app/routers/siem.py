@@ -9,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
-from app.models.siem import Host, IPRegistry, utc_now
+from app.models.siem import Alert, Host, IPRegistry, utc_now
 from app.models.user import User
 from app.schemas.siem import (
+    AlertResponse,
     HostCreate,
     HostResponse,
     HostUpdate,
@@ -359,6 +360,7 @@ def collect_and_analyze_logs(
 
 @router.get(
     "/alerts",
+    response_model=list[AlertResponse],
     status_code=status.HTTP_200_OK,
     tags=["Telemetry, Logs & Alerts"],
     summary="Pobranie listy alertów bezpieczeństwa z opcjonalnym filtrowaniem",
@@ -369,11 +371,17 @@ def list_alerts(
     db: Session = Depends(get_db),
     # Wymuszenie aktywnej sesji JWT (odczyt alertów dostępny dla ról ADMIN i ANALYST)
     current_user: User = Depends(get_current_user),
-):
-    """
-    TODO (Etap 4):
-    Zwróć listę alertów (`list[AlertResponse]`) posortowaną od najnowszych,
-    z uwzględnieniem opcjonalnych filtrów `severity` oraz `host_id`.
-    """
-    _ = (severity, host_id, db, current_user)
-    return []
+) -> list[Alert]:
+    """Zwraca listę alertów posortowaną od najnowszych z opcjonalnym filtrowaniem (SQLAlchemy 2.0)."""
+    _ = current_user
+    stmt = select(Alert)
+
+    # Zapytanie parametryzowane ORM chroni przed SQL Injection w filtrze severity (OWASP A05:2025)
+    if severity and severity.strip():
+        stmt = stmt.where(Alert.severity == severity.strip().upper())
+    if host_id is not None:
+        stmt = stmt.where(Alert.host_id == host_id)
+
+    # Sortowanie malejąco według czasu wystąpienia (i id dla zdarzeń o tym samym znaczniku)
+    stmt = stmt.order_by(Alert.timestamp.desc(), Alert.id.desc())
+    return list(db.scalars(stmt).all())
