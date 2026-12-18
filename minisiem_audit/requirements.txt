@@ -1,0 +1,5 @@
+# Zależności oddzielnego środowiska audytowego (minisiem_audit/.venv)
+# Nie instaluj tych pakietów w backend/requirements.txt projektu miniSIEM!
+ruff>=0.8.0
+bandit>=1.8.0
+requests>=2.32.0
