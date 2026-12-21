@@ -155,8 +155,11 @@ class LogAnalyzer:
         if df.empty:
             return []
 
-        df["_attempt"] = 1  # Kolumna pomocnicza: każdy wiersz liczy się jako 1 próba w oknie rolling()
-        df["_is_priv"] = df["target_user"].str.lower().isin(PRIVILEGED_USERS).astype(int)  # 1 dla konta uprzywilejowanego, 0 dla zwykłego
+        is_login_failure = df["alert_type"].str.upper() != "SUDO_USAGE"  # Zdarzenia SUDO_USAGE nie są nieudanymi logowaniami
+        df["_attempt"] = is_login_failure.astype(int)  # 1 dla nieudanego logowania (wliczane do Brute-Force), 0 dla SUDO_USAGE
+        df["_is_priv"] = (
+            is_login_failure & df["target_user"].str.lower().isin(PRIVILEGED_USERS)
+        ).astype(int)  # 1 tylko dla nieudanego logowania na konto z PRIVILEGED_USERS
 
         # Obliczenie liczby prób w ruchomym oknie czasowym (domyślnie 5 min) osobno dla każdego IP
         window_spec = f"{BRUTE_FORCE_WINDOW_MINUTES}min"
@@ -178,6 +181,28 @@ class LogAnalyzer:
             ip_str = str(ip)
             ip_rec = ip_records[ip_str]
             ip_status = str(ip_rec.status or "UNKNOWN").upper()
+
+            # 0. Korelacja międzyhostowa (obustronne okno 30 min na innych maszynach) -> auto-ban BANNED + alert CRITICAL
+            earliest_ts = group_df["timestamp"].iloc[0].to_pydatetime()
+            latest_row = group_df.iloc[-1]  # Ostatni chronologicznie wpis tego IP w bieżącej paczce
+            latest_ts = latest_row["timestamp"].to_pydatetime()
+            cross_low = earliest_ts - cross_host_delta  # Dolna granica okna 30 min
+            cross_high = latest_ts + cross_host_delta  # Górna granica (gdy starsze logi z hosta A pobrano po nowszych z hosta B)
+            seen_on_other_host = db.scalars(
+                select(Alert.id)  # Pobieramy tylko id + limit(1), bo sprawdzamy sam fakt istnienia alertu na innym hoście
+                .where(
+                    Alert.source_ip == ip_str,
+                    Alert.host_id != host_id,
+                    Alert.timestamp >= cross_low,
+                    Alert.timestamp <= cross_high,
+                )
+                .limit(1)
+            ).first()
+
+            if seen_on_other_host is not None:
+                ip_rec.status = "BANNED"  # Automatyczna blokada wrogiego IP wykrytego na wielu maszynach
+                ip_rec.last_seen = now_utc
+                ip_status = "BANNED"  # Wszystkie zdarzenia tego IP w bieżącej paczce traktujemy od razu jako BANNED
 
             ip_counts = ip_rolling.loc[ip_str].to_numpy(dtype=int)  # Tablica 1D z liczbą prób w oknie 5 min dla każdego wiersza tego IP
             priv_counts = priv_rolling.loc[ip_str].to_numpy(dtype=int)  # Analogiczna tablica 1D dla prób na konta uprzywilejowane
@@ -223,53 +248,41 @@ class LogAnalyzer:
                     )
                 )
 
-            # 3. Pojedyncze zdarzenia poniżej progów (np. pojedyncza próba lub test --test-html-login)
-            if max_ip_count < BRUTE_FORCE_THRESHOLD:
-                for _, row in group_df.iterrows():
-                    is_priv = bool(row["_is_priv"])
-                    # Jeśli seria na konto uprzywilejowane została już zagregowana wyżej, nie powielamy wierszy
-                    if is_priv and max_priv_count >= PRIVILEGED_ATTEMPT_THRESHOLD:
-                        continue
-                    alert_type = (
-                        "PRIVILEGED_ACCOUNT_ATTACK"
-                        if is_priv
-                        else (row["alert_type"] or "FAILED_LOGIN")
-                    )
-                    severity = "CRITICAL" if ip_status == "BANNED" else "WARNING"
-                    msg = (
-                        row["message"]
-                        or f"Nieudana próba uwierzytelnienia ({alert_type}) na konto {row['target_user']} z IP {ip_str}"
-                    )
-                    alerts.append(
-                        LogAnalyzer._build_alert(
-                            host_id=host_id,
-                            timestamp=row["timestamp"].to_pydatetime(),
-                            alert_type=alert_type,
-                            source_ip=ip_str,
-                            target_user=row["target_user"],
-                            severity=severity,
-                            message=msg,
-                            raw_log=row["raw_log"],
-                        )
-                    )
+            # 3. Pojedyncze zdarzenia poniżej progów (oraz SUDO_USAGE niezależnie od serii logowań)
+            for _, row in group_df.iterrows():
+                is_attempt = bool(row["_attempt"])
+                is_priv = bool(row["_is_priv"])
+                # Nieudane logowania powielone w zagregowanym alercie Brute-Force lub Privileged pomijamy
+                if is_attempt and max_ip_count >= BRUTE_FORCE_THRESHOLD:
+                    continue
+                if is_priv and max_priv_count >= PRIVILEGED_ATTEMPT_THRESHOLD:
+                    continue
 
-            # 4. Korelacja międzyhostowa (okno 30 min na innych maszynach) -> CRITICAL + auto-ban BANNED
-            latest_row = group_df.iloc[-1]  # Ostatni chronologicznie wpis tego IP w bieżącej paczce
-            latest_ts = latest_row["timestamp"].to_pydatetime()
-            cross_cutoff = latest_ts - cross_host_delta  # Dolna granica okna 30 min dla zapytania w tabeli alerts
-            seen_on_other_host = db.scalars(
-                select(Alert.id)  # Pobieramy tylko id + limit(1), bo sprawdzamy sam fakt istnienia alertu na innym hoście
-                .where(
-                    Alert.source_ip == ip_str,
-                    Alert.host_id != host_id,
-                    Alert.timestamp >= cross_cutoff,
+                alert_type = (
+                    "PRIVILEGED_ACCOUNT_ATTACK"
+                    if is_priv
+                    else (row["alert_type"] or "FAILED_LOGIN")
                 )
-                .limit(1)
-            ).first()
+                severity = "CRITICAL" if ip_status == "BANNED" else "WARNING"
+                msg = (
+                    row["message"]
+                    or f"Zdarzenie bezpieczeństwa ({alert_type}) dla konta {row['target_user']} z IP {ip_str}"
+                )
+                alerts.append(
+                    LogAnalyzer._build_alert(
+                        host_id=host_id,
+                        timestamp=row["timestamp"].to_pydatetime(),
+                        alert_type=alert_type,
+                        source_ip=ip_str,
+                        target_user=row["target_user"],
+                        severity=severity,
+                        message=msg,
+                        raw_log=row["raw_log"],
+                    )
+                )
 
+            # 4. Wygenerowanie jawnego alertu korelacji międzyhostowej po wykryciu aktywności na innej maszynie
             if seen_on_other_host is not None:
-                ip_rec.status = "BANNED"  # Automatyczna blokada wrogiego IP wykrytego na wielu maszynach
-                ip_rec.last_seen = now_utc
                 alerts.append(
                     LogAnalyzer._build_alert(
                         host_id=host_id,
