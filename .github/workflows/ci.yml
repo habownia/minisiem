@@ -1,11 +1,14 @@
 name: miniSIEM CI
 
 on:
-  push:
-    branches: [master, "feat/**"]
   pull_request:
     branches: [master]
   workflow_dispatch: # Pozwala uruchomić workflow ręcznie z zakładki Actions na GitHubie
+
+# Przy nowym commicie w tym samym PR automatycznie anuluje poprzedni wiszący run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read # Zasada najmniejszych uprawnień — CI potrzebuje tylko odczytu kodu
