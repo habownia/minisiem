@@ -62,3 +62,63 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+
+  audit-dod:
+    name: Full Audit (SAST + Spec + DAST + OWASP)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            minisiem_audit/requirements.txt
+
+      # Oddzielne środowiska .venv dla backendu i audytu (identycznie jak lokalnie)
+      - name: Install backend and audit dependencies
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements.txt
+          python -m venv minisiem_audit/.venv
+          minisiem_audit/.venv/bin/pip install -r minisiem_audit/requirements.txt
+
+      # Generuje tymczasowy backend/.env z losowym SECRET_KEY (bo .env nie ma w repo) i tworzy bazę siem.db
+      - name: Prepare temporary .env and seed database
+        run: |
+          python -c '
+          import secrets
+          from pathlib import Path
+          src = Path("backend/.env.example").read_text(encoding="utf-8")
+          out = src.replace("zmien-ten-klucz-w-lokalnym-pliku-env-minimum-32-znaki-2026", secrets.token_urlsafe(48))
+          Path("backend/.env").write_text(out, encoding="utf-8")
+          '
+          cd backend && .venv/bin/python seed.py
+
+      # Zmień continue-on-error na false po ukończeniu Etapów 2, 3 i README.md !!!
+      - name: Run live servers and execute minisiem_audit (check_dod.py)
+        continue-on-error: true
+        run: |
+          (cd backend && .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1) &
+          BACKEND_PID=$!
+          (cd frontend && python -m http.server 5500 --bind 127.0.0.1 > /tmp/frontend.log 2>&1) &
+          FRONTEND_PID=$!
+          trap 'kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true' EXIT
+
+          # Oczekiwanie na gotowość backendu i frontendu przed uruchomieniem testów DAST
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/openapi.json > /dev/null && curl -fsS http://127.0.0.1:5500 > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          minisiem_audit/.venv/bin/python minisiem_audit/check_dod.py \
+            --root . \
+            --api-url http://127.0.0.1:8000 \
+            --frontend-url http://127.0.0.1:5500
