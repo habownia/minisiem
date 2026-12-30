@@ -5,11 +5,13 @@ Szczegółowe kontrakty metod, formaty zapytań systemowych oraz struktura zwrac
 znajdują się w dokumencie `miniSIEM_specyfikacja.md` (Sekcja 3.3 oraz Etapy 2–3).
 """
 import json
+import os
 import re
 import subprocess
-from datetime import datetime, timezone  # noqa: F401
+import time
+from datetime import datetime
 
-import psutil  # noqa: F401
+import psutil
 
 from app.core.config import (  # noqa: F401
     SSH_DEFAULT_USER,
@@ -20,7 +22,7 @@ from app.core.config import (  # noqa: F401
     TELEMETRY_WARN_DISK,
     TELEMETRY_WARN_RAM,
 )
-from app.models.siem import Host
+from app.models.siem import Host, utc_now
 from app.services.remote_client import RemoteClient
 
 
@@ -79,15 +81,72 @@ class LogCollector:
         )
 
     @staticmethod
+    def _format_uptime(seconds: float) -> str:
+        """Zamienia liczbę sekund na czytelny czas pracy, np. `3d 4h 12m`."""
+        minutes_total = max(0, int(seconds)) // 60
+        hours_total, minutes = divmod(minutes_total, 60)
+        days, hours = divmod(hours_total, 24)
+        return f"{days}d {hours}h {minutes}m" if days else f"{hours}h {minutes}m"
+
+    @staticmethod
+    def _read_local_metrics() -> dict[str, float]:
+        """Odczytuje przez `psutil` metryki maszyny, na której działa backend."""
+        if psutil.WINDOWS:
+            system_disk = os.environ.get("SystemDrive", "C:") + "\\"
+        elif psutil.MACOS and os.path.isdir("/System/Volumes/Data"):
+            system_disk = "/System/Volumes/Data"
+        else:
+            system_disk = "/"
+        try:
+            return {
+                # Bez interwału pierwsze wywołanie cpu_percent() zawsze zwraca 0.0
+                "cpu": psutil.cpu_percent(interval=0.5),
+                "ram": psutil.virtual_memory().percent,
+                "disk": psutil.disk_usage(system_disk).percent,
+                "uptime": time.time() - psutil.boot_time(),
+            }
+        except (psutil.Error, OSError) as exc:
+            raise RuntimeError(f"Nie udało się odczytać lokalnej telemetrii: {exc}") from exc
+
+    @staticmethod
     def collect_host_telemetry(host: Host) -> dict:
         """
-        TODO (Etap 2):
         Pobiera metryki zasobów maszyny `host` kanałem `LOCAL` lub `SSH`, wyznacza status
         względem progów `TELEMETRY_WARN_*` i zwraca słownik zgodny z `TelemetryResponse`.
         W razie błędu komunikacji SSH zgłasza `ConnectionError` lub `RuntimeError`.
         """
-        _ = host
-        raise NotImplementedError("TODO (Etap 2): Zaimplementuj LogCollector.collect_host_telemetry.")
+        telemetry = {
+            "host_id": host.id,
+            "hostname": host.hostname,
+            "os_type": host.os_type,
+            "connection_mode": host.connection_mode,
+            "cpu_percent": 0.0,
+            "ram_percent": 0.0,
+            "disk_percent": 0.0,
+            "uptime": "-",
+            "status": "OFFLINE",
+            "checked_at": utc_now(),
+        }
+        if not host.is_active:
+            return telemetry  # Z maszyną oznaczoną jako nieaktywna w ogóle się nie łączymy
+
+        if host.connection_mode == "SSH":
+            raise NotImplementedError("TODO (Etap 2): Zaimplementuj odczyt telemetrii przez SSH.")
+        else:
+            metrics = LogCollector._read_local_metrics()
+
+        # Ograniczenie do 0-100 chroni przed odrzuceniem odpowiedzi przez walidację TelemetryResponse
+        cpu, ram, disk = (round(min(100.0, max(0.0, metrics[key])), 1) for key in ("cpu", "ram", "disk"))
+        is_overloaded = cpu > TELEMETRY_WARN_CPU or ram > TELEMETRY_WARN_RAM or disk > TELEMETRY_WARN_DISK
+        telemetry.update(
+            cpu_percent=cpu,
+            ram_percent=ram,
+            disk_percent=disk,
+            uptime=LogCollector._format_uptime(metrics["uptime"]),
+            status="WARNING" if is_overloaded else "OK",
+            checked_at=utc_now(),
+        )
+        return telemetry
 
     # =========================================================================
     # ETAP 3: BUDOWANIE ZAPYTAŃ DO DZIENNIKÓW SYSTEMOWYCH
