@@ -1,0 +1,64 @@
+name: miniSIEM CI
+
+on:
+  push:
+    branches: [master, "feat/**"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch: # Pozwala uruchomić workflow ręcznie z zakładki Actions na GitHubie
+
+permissions:
+  contents: read # Zasada najmniejszych uprawnień — CI potrzebuje tylko odczytu kodu
+
+jobs:
+  sast-and-syntax:
+    name: SAST (Ruff + Bandit) & Frontend JS Syntax
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: minisiem_audit/requirements.txt
+
+      - name: Install SAST tools (Ruff & Bandit)
+        run: python -m pip install -r minisiem_audit/requirements.txt
+
+      # Reguły zgodne 1:1 z minisiem_audit/checks/s1_sast_tools.py
+      - name: Run Ruff (E, F, B, S) on backend/app
+        working-directory: backend/app
+        run: |
+          python -m ruff check --isolated \
+            --select E,F,B,S \
+            --ignore E501,B008,S101,S104,S507,S603,S607 \
+            --per-file-ignores core/config.py:S105 \
+            --per-file-ignores routers/auth.py:S105 \
+            --per-file-ignores routers/auth.py:S106 \
+            --per-file-ignores schemas/token.py:S105 \
+            --per-file-ignores dependencies.py:S106 \
+            --per-file-ignores dependencies.py:B904 \
+            --output-format concise \
+            .
+
+      - name: Run Bandit (SAST) on backend/app
+        run: |
+          python -m bandit -r backend/app \
+            -s B101,B104,B105,B106,B107,B404,B507,B601,B603,B607 \
+            -q
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check frontend JS syntax (node --check)
+        run: |
+          for file in frontend/js/*.js; do
+            echo "Checking $file"
+            node --check "$file"
+          done
