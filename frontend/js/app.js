@@ -399,17 +399,38 @@ async function loadIocsAdmin() {
 }
 
 // =====================================================================
-// TODO (Etap 2 i Etap 5): Telemetria, potok logów, tabela alertów i modal raw_log
+// TODO (Etap 5): Telemetria (gotowa), potok logów, tabela alertów i modal raw_log
 // =====================================================================
 
+/**
+ * Wypełnia pole telemetrii na karcie maszyny; bez `data` (błąd odczytu) pokazuje kreski i status OFFLINE.
+ */
+function renderTelemetry(telemetryBox, data = null) {
+  const status = data?.status || "OFFLINE";
+  // Dla OFFLINE backend zwraca zera, które wyglądałyby jak prawdziwy pomiar
+  const percent = (value) => (status === "OFFLINE" ? "--%" : `${Number(value).toFixed(1)}%`);
+
+  clearContainer(telemetryBox);
+  telemetryBox.append(
+    createEl("span", { text: `CPU: ${percent(data?.cpu_percent)}` }),
+    createEl("span", { text: `RAM: ${percent(data?.ram_percent)}` }),
+    createEl("span", { text: `Dysk: ${percent(data?.disk_percent)}` }),
+    createEl("span", { text: `Uptime: ${status === "OFFLINE" ? "--" : data.uptime}` }),
+    createEl("span", {
+      className: ["siem-badge", `badge-${status.toLowerCase()}`],
+      text: status,
+    })
+  );
+}
+
 async function handleFetchTelemetry(host, telemetryBox) {
-  showDashboardStatus("");
+  showDashboardStatus(`Odczyt metryk maszyny ${host.hostname}...`, "info");
   try {
     const data = await logsApi.getTelemetry(host.id);
-    // TODO (Etap 2): Wyczyść `telemetryBox` (`clearContainer`) i wstaw przez `createEl`
-    // odczytane wartości `cpu_percent`, `ram_percent`, `disk_percent`, `uptime` oraz odznakę `status` (`OK` / `WARNING`).
+    renderTelemetry(telemetryBox, data);
+    showDashboardStatus("");
   } catch (err) {
-    // Opcjonalnie możesz tu oznaczyć w `telemetryBox` status `OFFLINE` (`badge-offline`).
+    renderTelemetry(telemetryBox);
     showDashboardStatus(`Telemetria [${host.hostname}]: ${err.message}`, "error");
   }
 }
