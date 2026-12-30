@@ -38,23 +38,45 @@ class LogCollector:
     @staticmethod
     def run_local_command(args: list[str], timeout: int = 15) -> tuple[str, str]:
         """
-        TODO (Etap 2 — OWASP A05:2025):
-        Uruchamia proces lokalny bez udziału powłoki systemowej z limitem czasu `timeout`.
-        Zwraca krotkę `(stdout, stderr)` z oczyszczonymi białymi znakami na końcach
-        (również w przypadku błędów uruchomienia lub przekroczenia limitu czasu).
+        Uruchamia proces lokalny bez udziału powłoki systemowej z limitem czasu `timeout` (OWASP A05:2025).
+        Zwraca krotkę `(stdout, stderr)` z oczyszczonymi białymi znakami na końcach; błąd uruchomienia
+        lub przekroczenie limitu czasu nie rzuca wyjątku, tylko daje pusty `stdout` i opis w `stderr`.
         """
-        _ = (args, timeout, subprocess)
-        return "", "TODO (Etap 2): Zaimplementuj LogCollector.run_local_command."
+        if not args:
+            return "", "Nie podano polecenia do uruchomienia."
+        try:
+            result = subprocess.run(
+                args,
+                shell=False,  # Argumenty trafiają wprost do procesu, więc znaki typu & | ; nie są interpretowane
+                stdin=subprocess.DEVNULL,  # Proces nie zawiśnie, czekając na dane z klawiatury
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",  # Niepoprawne bajty zamienia na znak zastępczy zamiast rzucać UnicodeDecodeError
+                timeout=timeout,
+                check=False,  # Niezerowy kod wyjścia oceniamy na podstawie stderr, a nie wyjątku
+            )
+        except subprocess.TimeoutExpired:
+            return "", f"Przekroczono limit czasu ({timeout} s) polecenia: {args[0]}"
+        except (OSError, ValueError) as exc:  # OSError: brak programu lub uprawnień, ValueError: np. bajt NUL w argumencie
+            return "", f"Nie udało się uruchomić polecenia {args[0]}: {exc}"
+        return result.stdout.strip(), result.stderr.strip()
 
     @staticmethod
     def run_local_powershell(ps_script: str, timeout: int = 15) -> tuple[str, str]:
         """
-        TODO (Etap 2):
-        Uruchamia jednoliniowy skrypt PowerShell na lokalnym hoście Windows w trybie
-        nieinteraktywnym z wymuszonym kodowaniem wyjścia UTF-8 (zob. Sekcja 3.3 specyfikacji).
+        Uruchamia skrypt PowerShell na lokalnym hoście Windows bezpośrednio przez proces `powershell`
+        (bez `cmd.exe`), w trybie nieinteraktywnym i z wymuszonym kodowaniem wyjścia UTF-8.
         """
-        _ = (ps_script, timeout)
-        return "", "TODO (Etap 2): Zaimplementuj LogCollector.run_local_powershell."
+        full_script = (
+            "$ProgressPreference = 'SilentlyContinue'; "  # Wyłącza paski postępu, które zaśmiecałyby wyjście
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "  # Domyślna strona kodowa psułaby polskie znaki
+            f"{ps_script}"
+        )
+        return LogCollector.run_local_command(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", full_script],
+            timeout=timeout,
+        )
 
     @staticmethod
     def collect_host_telemetry(host: Host) -> dict:
