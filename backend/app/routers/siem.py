@@ -4,6 +4,7 @@ Główny router domenowy systemu miniSIEM (`app/routers/siem.py`).
 Kontrakty tras, schematów wejścia/wyjścia, kodów HTTP oraz autoryzacji znajdują się
 w dokumencie `miniSIEM_specyfikacja.md` (Sekcja 3.4 oraz Etapy 1–4).
 """
+import paramiko
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,8 +21,10 @@ from app.schemas.siem import (
     IOCResponse,
     IOCUpdate,
     LogFetchResponse,
+    TelemetryResponse,
 )
 from app.services.log_analyzer import LogAnalyzer
+from app.services.log_collector import LogCollector
 
 router = APIRouter(prefix="/api")
 
@@ -300,11 +303,12 @@ def delete_ioc(
 
 
 # =====================================================================
-# 3. TODO (Etapy 2–4): Telemetria, 6-etapowy potok ETL logów oraz odczyt alertów
+# 3. TODO (Etap 3): Telemetria (gotowa), 6-etapowy potok ETL logów oraz odczyt alertów
 # =====================================================================
 
 @router.get(
     "/hosts/{host_id}/telemetry",
+    response_model=TelemetryResponse,
     status_code=status.HTTP_200_OK,
     tags=["Telemetry, Logs & Alerts"],
     summary="Pobranie bieżących metryk zasobów maszyny (CPU, RAM, Dysk, Uptime)",
@@ -314,17 +318,28 @@ def get_host_telemetry(
     db: Session = Depends(get_db),
     # Wymuszenie aktywnej sesji JWT (ADMIN i ANALYST mają prawo odczytu telemetrii)
     current_user: User = Depends(get_current_user),
-):
-    """
-    TODO (Etap 2):
-    Pobierz bieżącą telemetrię wskazanej maszyny i zwróć `TelemetryResponse`
-    zgodnie z kontraktem w `miniSIEM_specyfikacja.md` (Sekcja 3.4 i Etap 2).
-    """
-    _ = (host_id, db, current_user)
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Endpoint telemetrii oczekuje na implementację w Etapie 2 (routers/siem.py).",
-    )
+) -> dict:
+    """Zwraca bieżące metryki maszyny (404: brak hosta, 503: brak połączenia SSH, 502: błąd odczytu)."""
+    _ = current_user
+    host = db.get(Host, host_id)
+    if not host:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Nie znaleziono maszyny o ID={host_id}.",
+        )
+
+    try:
+        return LogCollector.collect_host_telemetry(host)
+    except (ConnectionError, TimeoutError) as exc:  # Maszyna niedostępna lub odrzucone logowanie SSH
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except (RuntimeError, paramiko.SSHException) as exc:  # Połączenie działa, ale odpowiedź jest błędna
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
 
 
 def _analyze_and_save_alerts(
