@@ -13,7 +13,7 @@ from datetime import datetime
 
 import psutil
 
-from app.core.config import (  # noqa: F401
+from app.core.config import (
     SSH_DEFAULT_USER,
     SSH_KEY_FILE,
     SSH_PASSWORD,
@@ -24,6 +24,37 @@ from app.core.config import (  # noqa: F401
 )
 from app.models.siem import Host, utc_now
 from app.services.remote_client import RemoteClient
+
+# Jedno polecenie = jedna sesja SSH; kolejność linii wyjścia odpowiada `_parse_linux_metrics`.
+# /proc/stat czytamy dwa razy, bo zawiera liczniki od startu systemu, a obciążenie CPU to ich przyrost.
+LINUX_METRICS_COMMAND: str = (
+    "head -n 1 /proc/stat; sleep 1; head -n 1 /proc/stat; "
+    "grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; "
+    "df -P / | tail -n 1; "
+    "cat /proc/uptime"
+)
+
+# Na macOS `/` to mała partycja systemowa tylko do odczytu, a dane leżą na /System/Volumes/Data.
+MACOS_METRICS_COMMAND: str = (
+    "top -l 2 -n 0 -s 1 | grep 'CPU usage' | tail -n 1; "  # Pierwsza próbka `top` jest niemiarodajna
+    "sysctl -n hw.memsize; "
+    "vm_stat; "
+    "(df -P /System/Volumes/Data 2>/dev/null || df -P /) | tail -n 1; "
+    "sysctl -n kern.boottime; "
+    "date +%s"
+)
+
+# Klasy CIM mają te same nazwy w każdej wersji językowej Windows (w odróżnieniu od liczników Get-Counter).
+WINDOWS_METRICS_SCRIPT: str = (
+    "$ErrorActionPreference = 'Stop'; "
+    "$os = Get-CimInstance Win32_OperatingSystem; "
+    "$cpu = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average; "
+    "$disk = Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='$($os.SystemDrive)'\"; "
+    "@{ cpu = [double]$cpu; "
+    "ram = [double](100 * (1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)); "
+    "disk = [double](100 * (1 - $disk.FreeSpace / $disk.Size)); "
+    "uptime = [double]((Get-Date) - $os.LastBootUpTime).TotalSeconds } | ConvertTo-Json -Compress"
+)
 
 
 class LogCollector:
@@ -89,6 +120,55 @@ class LogCollector:
         return f"{days}d {hours}h {minutes}m" if days else f"{hours}h {minutes}m"
 
     @staticmethod
+    def _parse_linux_metrics(stdout: str) -> dict[str, float]:
+        """Wylicza metryki z wyjścia `LINUX_METRICS_COMMAND` (6 linii w stałej kolejności)."""
+        cpu_before, cpu_after, mem_total, mem_available, disk, uptime = stdout.splitlines()
+
+        # Linia "cpu user nice system idle iowait irq softirq steal guest ..."; guest jest już wliczony w user
+        before = [int(value) for value in cpu_before.split()[1:9]]
+        after = [int(value) for value in cpu_after.split()[1:9]]
+        deltas = [new - old for old, new in zip(before, after, strict=True)]
+        idle = deltas[3] + deltas[4]  # idle + iowait = czas, w którym procesor nie pracował
+        total = sum(deltas)
+
+        return {
+            "cpu": 100 * (1 - idle / total) if total > 0 else 0.0,
+            # MemAvailable uwzględnia zwalnialną pamięć podręczną, dlatego jest miarodajniejsze niż MemFree
+            "ram": 100 * (1 - int(mem_available.split()[1]) / int(mem_total.split()[1])),
+            "disk": float(disk.split()[4].rstrip("%")),  # 5. kolumna `df -P` to procent zajętości
+            "uptime": float(uptime.split()[0]),
+        }
+
+    @staticmethod
+    def _parse_macos_metrics(stdout: str) -> dict[str, float]:
+        """Wylicza metryki z wyjścia `MACOS_METRICS_COMMAND`."""
+        lines = stdout.splitlines()
+        vm_stat = "\n".join(lines[2:-3])  # Środkowe linie to vm_stat, 3 ostatnie to df, boottime i date
+
+        def search(pattern: str, text: str) -> float:
+            match = re.search(pattern, text)
+            if match is None:
+                raise ValueError(f"Brak wartości dla wzorca {pattern}")
+            return float(match.group(1))
+
+        # vm_stat podaje liczbę stron pamięci, więc mnożymy ją przez rozmiar strony (4 KB Intel / 16 KB Apple Silicon)
+        page_size = search(r"page size of (\d+) bytes", vm_stat)
+        free_pages = search(r"Pages free:\s+(\d+)", vm_stat) + search(r"Pages inactive:\s+(\d+)", vm_stat)
+
+        return {
+            "cpu": 100 - search(r"([\d.]+)% idle", lines[0]),
+            "ram": 100 * (1 - free_pages * page_size / int(lines[1])),
+            "disk": float(lines[-3].split()[4].rstrip("%")),
+            "uptime": float(lines[-1]) - search(r"\bsec = (\d+)", lines[-2]),
+        }
+
+    @staticmethod
+    def _parse_windows_metrics(stdout: str) -> dict[str, float]:
+        """Odczytuje metryki z obiektu JSON zwróconego przez `WINDOWS_METRICS_SCRIPT`."""
+        data = json.loads(stdout)
+        return {key: float(data[key]) for key in ("cpu", "ram", "disk", "uptime")}
+
+    @staticmethod
     def _read_local_metrics() -> dict[str, float]:
         """Odczytuje przez `psutil` metryki maszyny, na której działa backend."""
         if psutil.WINDOWS:
@@ -107,6 +187,43 @@ class LogCollector:
             }
         except (psutil.Error, OSError) as exc:
             raise RuntimeError(f"Nie udało się odczytać lokalnej telemetrii: {exc}") from exc
+
+    @staticmethod
+    def _read_remote_metrics(host: Host) -> dict[str, float]:
+        """Odczytuje metryki zdalnej maszyny w jednej sesji SSH (poświadczenia wyłącznie z `.env`)."""
+        with RemoteClient(
+            host=host.ip_address,
+            user=host.ssh_user or SSH_DEFAULT_USER,
+            port=host.ssh_port,
+            password=SSH_PASSWORD,
+            key_file=SSH_KEY_FILE,
+            timeout=SSH_TIMEOUT,
+        ) as ssh:
+            # RemoteClient nie rzuca wyjątku przy nieudanym połączeniu, tylko zapisuje opis w last_error
+            if not ssh.is_connected:
+                raise ConnectionError(ssh.last_error or "Nie udało się nawiązać połączenia SSH.")
+
+            if host.os_type == "WINDOWS":
+                stdout, stderr = ssh.run_ps(WINDOWS_METRICS_SCRIPT)
+                parser = LogCollector._parse_windows_metrics
+            elif host.os_type == "MACOS":
+                stdout, stderr = ssh.run(MACOS_METRICS_COMMAND)
+                parser = LogCollector._parse_macos_metrics
+            else:
+                stdout, stderr = ssh.run(LINUX_METRICS_COMMAND)
+                parser = LogCollector._parse_linux_metrics
+
+        if stdout is None:  # RemoteClient zwraca None, gdy polecenie przerwano (zwykle przez limit czasu, bez opisu)
+            raise RuntimeError(f"Przerwano odczyt telemetrii przez SSH (limit czasu: {SSH_TIMEOUT} s). {stderr}")
+        if not stdout:
+            raise RuntimeError(f"Zdalna maszyna nie zwróciła telemetrii: {(stderr or 'brak danych')[:200]}")
+        try:
+            return parser(stdout)
+        except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError) as exc:
+            # Najczęstsza przyczyna: os_type w konfiguracji nie zgadza się z systemem zdalnej maszyny
+            raise RuntimeError(
+                f"Nieoczekiwany format telemetrii (sprawdź, czy system maszyny to {host.os_type})."
+            ) from exc
 
     @staticmethod
     def collect_host_telemetry(host: Host) -> dict:
@@ -131,7 +248,7 @@ class LogCollector:
             return telemetry  # Z maszyną oznaczoną jako nieaktywna w ogóle się nie łączymy
 
         if host.connection_mode == "SSH":
-            raise NotImplementedError("TODO (Etap 2): Zaimplementuj odczyt telemetrii przez SSH.")
+            metrics = LogCollector._read_remote_metrics(host)
         else:
             metrics = LogCollector._read_local_metrics()
 
