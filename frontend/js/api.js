@@ -202,6 +202,10 @@ export const hostsApi = {
  * Klient rejestru reputacji adresów IP (/api/iocs).
  */
 export const iocsApi = {
+  /**
+   * Pobiera pełną listę wpisów z Rejestru Reputacji IP (GET /api/iocs).
+   * @returns {Promise<Array<object>>} Tablica obiektów `IOCResponse` posortowana od najnowszej aktywności.
+   */
   async getAll() {
     const res = await request("/iocs");
     if (!res.ok) {
@@ -210,6 +214,11 @@ export const iocsApi = {
     return await res.json();
   },
 
+  /**
+   * Dodaje nowy adres IP do rejestru reputacji (POST /api/iocs, wymaga roli ADMIN).
+   * @param {{ ip_address: string, status?: string, notes?: string | null }} iocData Dane nowego wpisu IoC.
+   * @returns {Promise<object>} Utworzony rekord `IOCResponse`.
+   */
   async create(iocData) {
     const res = await request("/iocs", {
       method: "POST",
@@ -221,6 +230,12 @@ export const iocsApi = {
     return await res.json();
   },
 
+  /**
+   * Aktualizuje status lub notatkę istniejącego wpisu IP (PUT /api/iocs/{iocId}, wymaga roli ADMIN).
+   * @param {number | string} iocId Identyfikator wpisu w tabeli `ip_registry`.
+   * @param {{ status?: string, notes?: string | null }} iocData Pola do aktualizacji.
+   * @returns {Promise<object>} Zaktualizowany rekord `IOCResponse`.
+   */
   async update(iocId, iocData) {
     const res = await request("/iocs/" + encodeURIComponent(iocId), {
       method: "PUT",
@@ -232,6 +247,11 @@ export const iocsApi = {
     return await res.json();
   },
 
+  /**
+   * Usuwa wpis z Rejestru Reputacji IP (DELETE /api/iocs/{iocId}, wymaga roli ADMIN).
+   * @param {number | string} iocId Identyfikator wpisu do usunięcia.
+   * @returns {Promise<boolean>} Zwraca `true` po pomyślnym usunięciu (HTTP 204).
+   */
   async remove(iocId) {
     const res = await request("/iocs/" + encodeURIComponent(iocId), {
       method: "DELETE",
@@ -255,14 +275,43 @@ export const logsApi = {
     return await res.json();
   },
 
+  /**
+   * Uruchamia przyrostowe pobranie logów, archiwizację Parquet i korelację SOC w pandas (POST /api/hosts/{hostId}/logs).
+   * @param {number | string} hostId Identyfikator monitorowanej maszyny.
+   * @returns {Promise<{ host_id: number, fetched_records: number, archive_file: string | null, alerts_created: number }>} Podsumowanie wykonania potoku (`LogFetchResponse`).
+   */
   async fetchHostLogs(hostId) {
-    // TODO (Etap 5): Wyślij POST /hosts/{hostId}/logs uruchamiający potok ETL + analizę pandas.
-    throw new Error("TODO (Etap 5): Uzupełnij metodę logsApi.fetchHostLogs() w pliku js/api.js.");
+    // Wyzwala po stronie backendu potok ETL (Parquet + korelacja pandas) dla wskazanej maszyny
+    const res = await request("/hosts/" + encodeURIComponent(hostId) + "/logs", {  // encodeURIComponent chroni ścieżkę URL przed znakami specjalnymi
+      method: "POST",
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, "Nie udało się pobrać i przeanalizować logów."));  // Wyciąga `detail` z odpowiedzi JSON FastAPI
+    }
+    return await res.json();
   },
 
+  /**
+   * Pobiera listę wykrytych alertów bezpieczeństwa z opcjonalnym filtrowaniem (GET /api/alerts).
+   * @param {{ severity?: string, host_id?: number | string }} [filters={}] Opcjonalne filtry poziomu i maszyny (puste wartości są pomijane).
+   * @returns {Promise<Array<object>>} Tablica obiektów `AlertResponse` posortowana od najnowszych.
+   */
   async getAlerts(filters = {}) {
-    // TODO (Etap 5): Wyślij GET /alerts z opcjonalnymi parametrami (?severity=...&host_id=...) przez URLSearchParams.
-    // Obiekt `filters` z `app.js` przekazuje klucze `{ severity, host_id }` (pomiń puste wartości "").
-    return [];
+    // Pomijamy puste wartości filtrów (np. ""), aby backend nie filtrował po pustym napisie
+    const params = new URLSearchParams();  // Automatycznie koduje parametry query string (np. ?severity=CRITICAL&host_id=1)
+    if (filters.severity && String(filters.severity).trim() !== "") {
+      params.append("severity", String(filters.severity).trim());
+    }
+    if (filters.host_id !== undefined && filters.host_id !== null && String(filters.host_id).trim() !== "") {  // Jawny warunek, bo `host_id` może być liczbą albo napisem z `<select>`
+      params.append("host_id", String(filters.host_id).trim());
+    }
+    const query = params.toString();  // Zwraca pusty string "", gdy nie dodano żadnego filtru
+    const endpoint = query ? `/alerts?${query}` : "/alerts";  // Unika wiszącego znaku "?" przy braku filtrów
+
+    const res = await request(endpoint);
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, "Nie udało się pobrać listy alertów."));
+    }
+    return await res.json();
   },
 };

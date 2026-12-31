@@ -89,17 +89,41 @@ function setActiveView(viewName) {
 }
 
 // =====================================================================
-// TODO (Etap 5): Przełącznik motywu Dark / Light z zapisem w localStorage
+// Przełącznik motywu Dark / Light z zapisem w localStorage (Etap 5)
 // =====================================================================
 
+const THEME_STORAGE_KEY = "minisiem-theme";
+
+/**
+ * Inicjalizuje przełącznik motywu jasny/ciemny (`body.dark`) i przywraca wybór z `localStorage`.
+ */
 function initThemeToggle() {
   const toggleBtn = document.querySelector("#themeToggle");
   if (!toggleBtn) return;
 
-  // TODO (Etap 5):
-  // 1. Odczytaj zapisany motyw z `localStorage` (np. klucz `"minisiem-theme"`) i ustaw klasę `dark` na `document.body`.
-  // 2. Po kliknięciu `#themeToggle` przełączaj `document.body.classList.toggle("dark")`,
-  //    aktualizuj etykietę przycisku i zapisuj wybór w `localStorage`.
+  const applyTheme = (isDark) => {
+    document.body.classList.toggle("dark", isDark);  // Klasa `body.dark` nadpisuje zmienne CSS w style.css / siem.css
+    toggleBtn.textContent = isDark ? "Motyw: Ciemny" : "Motyw: Jasny";
+    toggleBtn.setAttribute("aria-pressed", String(isDark));  // Atrybut dostępności informujący czytniki ekranu o stanie przełącznika
+  };
+
+  let savedTheme = "light";
+  try {
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light";  // Odczyt zapisanego motywu (try/catch chroni przed zablokowanym storage)
+  } catch {
+    savedTheme = "light";
+  }
+  applyTheme(savedTheme === "dark");
+
+  toggleBtn.addEventListener("click", () => {
+    const isNowDark = !document.body.classList.contains("dark");
+    applyTheme(isNowDark);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, isNowDark ? "dark" : "light");  // Trwały zapis wyboru, aby motyw przetrwał odświeżenie F5
+    } catch {
+      // Ignorujemy brak uprawnień zapisu do localStorage (np. tryb prywatny)
+    }
+  });
 }
 
 // =====================================================================
@@ -435,32 +459,82 @@ async function handleFetchTelemetry(host, telemetryBox) {
   }
 }
 
+/**
+ * Zwraca czytelną nazwę hosta na podstawie `cachedHosts` lub awaryjny zapis `Host #<id>`.
+ * @param {number} hostId Identyfikator monitorowanej maszyny.
+ * @returns {string} Nazwa hosta do wyświetlenia w tabeli alertów i modalu.
+ */
+function getHostDisplayName(hostId) {
+  const match = cachedHosts.find((h) => h.id === hostId);  // Szuka hosta w lokalnej pamięci podręcznej bez dodatkowego zapytania HTTP
+  return match ? match.hostname : `Host #${hostId}`;
+}
+
+/**
+ * Wyzwala potok pobierania i analizy logów dla wybranej maszyny, po czym odświeża alerty i rejestr IP.
+ * @param {{ id: number, hostname: string }} host Obiekt monitorowanego hosta.
+ */
 async function handleCollectLogs(host) {
   showDashboardStatus(`Pobieranie i analiza logów z maszyny ${host.hostname}...`, "info");
   try {
-    // TODO (Etap 5): Wywołaj `logsApi.fetchHostLogs(host.id)`, wyświetl w `#dashboardStatus`
-    // liczbę pobranych zdarzeń (`fetched_records`) i utworzonych alertów (`alerts_created`),
-    // a następnie odśwież tabelę alertów (`loadAlerts()`) oraz rejestr IP (`loadIocsAdmin()`).
     const summary = await logsApi.fetchHostLogs(host.id);
+    const archiveInfo = summary.archive_file ? ` (archiwum: ${summary.archive_file})` : "";
+    showDashboardStatus(
+      `Potok logów [${host.hostname}]: pobrano ${summary.fetched_records} zdarzeń, utworzono ${summary.alerts_created} alertów${archiveInfo}.`,
+      "success"
+    );
+    await Promise.all([loadAlerts(), loadIocsAdmin()]);  // Równoległe odświeżenie tabeli alertów i rejestru IP (nowe / zbanowane adresy)
   } catch (err) {
     showDashboardStatus(`Potok logów [${host.hostname}]: ${err.message}`, "error");
   }
 }
 
+/**
+ * Otwiera natywne okno `<dialog id="rawLogDialog">` z metadanymi i oryginalnym wpisem `raw_log` (ochrona przed XSS).
+ * @param {object} alertItem Obiekt `AlertResponse` zwrócony z `/api/alerts`.
+ */
 function openRawLogModal(alertItem) {
-  // TODO (Etap 5 — OWASP A05:2025): Wypełnij `#rawLogMeta` i `#rawLogContent`
-  // używając WYŁĄCZNIE właściwości `textContent` (zakaz `innerHTML`!) i otwórz `<dialog id="rawLogDialog">`.
+  const dialog = document.querySelector("#rawLogDialog");
+  const metaEl = document.querySelector("#rawLogMeta");
+  const contentEl = document.querySelector("#rawLogContent");
+  if (!dialog || !metaEl || !contentEl) return;
+
+  const hostName = getHostDisplayName(alertItem.host_id);
+  // Używamy WYŁĄCZNIE textContent (zakaz innerHTML!), aby tagi HTML z target_user/raw_log nie wykonały się jako kod JS
+  metaEl.textContent = [
+    `Czas: ${formatUtcTimestamp(alertItem.timestamp)}`,
+    `Maszyna: ${hostName}`,
+    `Poziom: ${alertItem.severity}`,
+    `Typ: ${alertItem.alert_type}`,
+    `IP: ${alertItem.source_ip}`,
+    `Użytkownik: ${alertItem.target_user}`,
+  ].join(" • ");
+  contentEl.textContent = alertItem.raw_log || "(brak surowego wpisu logu)";
+
+  dialog.showModal();  // Natywne modalne okno HTML5 z obsługą klawisza Esc i tła ::backdrop
 }
 
+/**
+ * Aktualizuje liczniki KPI oraz bezpiecznie renderuje wiersze tabeli alertów `#alertsBody` (OWASP A05:2025).
+ * @param {Array<object>} alerts Tablica obiektów `AlertResponse`.
+ */
 function renderAlertsTable(alerts) {
   const tbody = document.querySelector("#alertsBody");
   if (!tbody) return;
 
   clearContainer(tbody);
 
-  // TODO (Etap 5 — Krok 1): Zaktualizuj liczniki KPI `#kpiAlertsTotal` (`alerts.length`)
-  // oraz `#kpiCriticalCount` (liczba alertów z `severity === "CRITICAL"`) PRZED sprawdzeniem
-  // `alerts.length === 0`, aby puste wyniki filtrowania poprawnie zerowały liczniki.
+  // Aktualizacja liczników KPI przed sprawdzeniem pustej listy gwarantuje ich wyzerowanie do "0" przy braku wyników
+  const kpiTotal = document.querySelector("#kpiAlertsTotal");
+  const kpiCritical = document.querySelector("#kpiCriticalCount");
+  if (kpiTotal) {
+    kpiTotal.textContent = String(alerts.length);
+  }
+  if (kpiCritical) {
+    const criticalCount = alerts.filter(
+      (item) => String(item.severity || "").toUpperCase() === "CRITICAL"
+    ).length;
+    kpiCritical.textContent = String(criticalCount);
+  }
 
   if (alerts.length === 0) {
     tbody.appendChild(
@@ -477,10 +551,39 @@ function renderAlertsTable(alerts) {
     return;
   }
 
-  // TODO (Etap 5 — Krok 2): Dla każdego obiektu `alertItem` zbuduj przez `createEl` wiersz `<tr>` z 8 komórkami `<td>`:
-  //    czas UTC, nazwa maszyny (z `cachedHosts`), odznaka `severity`, `alert_type`,
-  //    `source_ip`, `target_user` (dane niezaufane — tylko `textContent`!), `message`
-  //    oraz przycisk "Pokaż log" otwierający `openRawLogModal(alertItem)`.
+  for (const alertItem of alerts) {
+    const severityValue = String(alertItem.severity || "INFO").toUpperCase();
+    const severityBadgeClass = `badge-${severityValue.toLowerCase()}`;  // Mapuje CRITICAL/WARNING/INFO na klasy z siem.css
+
+    const detailsBtn = createEl("button", {
+      className: "siem-btn",
+      text: "Pokaż log",
+      attrs: { type: "button" },
+    });
+    detailsBtn.addEventListener("click", () => openRawLogModal(alertItem));
+
+    // Wszystkie komórki budujemy przez createEl (wewnętrznie textContent), co neutralizuje payloady XSS w target_user/message
+    const row = createEl("tr", {
+      children: [
+        createEl("td", { className: "siem-mono", text: formatUtcTimestamp(alertItem.timestamp) }),
+        createEl("td", { text: getHostDisplayName(alertItem.host_id) }),
+        createEl("td", {
+          children: [
+            createEl("span", {
+              className: ["siem-badge", severityBadgeClass],
+              text: severityValue,
+            }),
+          ],
+        }),
+        createEl("td", { className: "siem-mono", text: alertItem.alert_type }),
+        createEl("td", { className: "siem-mono", text: alertItem.source_ip }),
+        createEl("td", { className: "siem-mono", text: alertItem.target_user }),
+        createEl("td", { text: alertItem.message }),
+        createEl("td", { children: [detailsBtn] }),
+      ],
+    });
+    tbody.appendChild(row);
+  }
 }
 
 async function loadAlerts() {
@@ -507,13 +610,31 @@ async function refreshAllData() {
   }
 }
 
+/**
+ * Czyści wszystkie kontenery wrażliwych danych i zeruje liczniki KPI po wylogowaniu (higiena sesji).
+ */
 function clearSensitiveDOM() {
   cachedHosts = [];
-  // TODO (Etap 5 — Higiena sesji po wylogowaniu):
-  // Wyczyść zawartość kontenerów `#hostsContainer`, `#alertsBody`, `#hostsListAdmin`, `#iocListAdmin`
-  // za pomocą `clearContainer(...)` oraz wyzeruj liczniki `#kpiHostsCount`, `#kpiAlertsTotal`, `#kpiCriticalCount`.
   clearContainer(document.querySelector("#hostsContainer"));
+  clearContainer(document.querySelector("#alertsBody"));
   clearContainer(document.querySelector("#hostsListAdmin"));
+  clearContainer(document.querySelector("#iocListAdmin"));
+
+  // Zerujemy kafelki KPI, aby po wylogowaniu nie zostały stare statystyki z poprzedniej sesji
+  for (const kpiSelector of ["#kpiHostsCount", "#kpiAlertsTotal", "#kpiCriticalCount"]) {
+    const kpiEl = document.querySelector(kpiSelector);
+    if (kpiEl) {
+      kpiEl.textContent = "0";
+    }
+  }
+
+  // Czyścimy też ewentualny podgląd surowego logu w oknie modalnym
+  const rawMeta = document.querySelector("#rawLogMeta");
+  const rawContent = document.querySelector("#rawLogContent");
+  if (rawMeta) rawMeta.textContent = "";
+  if (rawContent) rawContent.textContent = "";
+  document.querySelector("#rawLogDialog")?.close();
+
   showDashboardStatus("");
   showConfigStatus("");
 }

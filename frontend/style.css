@@ -11,22 +11,66 @@
 /*    (stany `:focus-visible`), przyciski oraz stopkę `.site-footer`.  */
 /* =================================================================== */
 
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --card-bg: #ffffff;
+  --text: #111111;
+  --muted: #555555;
+  --primary: #111111;
+  --border: #888888;
+  --radius: 0px;
+
+  --critical-color: #b91c1c;
+  --warning-color: #b45309;
+  --ok-color: #15803d;
+  --info-color: #333333;
+}
+
+/* Pełny tryb ciemny — nadpisuje zmienne dla body, kart (siem.css) i modali (auth.css) */
+body.dark {
+  color-scheme: dark; /* Ciemne paski przewijania oraz natywne listy rozwijane <select> */
+  --bg: #0a0a0a;
+  --card-bg: #141414;
+  --text: #f0f0f0;
+  --muted: #a3a3a3;
+  --primary: #3b82f6;
+  --border: #333333;
+
+  --critical-color: #ef4444;
+  --warning-color: #f59e0b;
+  --ok-color: #22c55e;
+  --info-color: #9ca3af;
+}
+
+/* Eliminuje białe tło elementu <html> (np. przy przewijaniu lub krótkiej treści strony) */
+html:has(body.dark) {
+  background: #0a0a0a;
+  color-scheme: dark;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
+html,
+body {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
-  background: #ffffff;
-  color: #111111;
+  background: var(--bg);
+  color: var(--text);
   font-family: system-ui, -apple-system, sans-serif;
   line-height: 1.5;
 }
 
 .site-header {
-  border-bottom: 1px solid #888888;
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border);
   padding: 0.75rem 1rem;
 }
 
@@ -53,8 +97,19 @@ body {
 }
 
 .site-footer {
-  border-top: 1px solid #888888;
+  background: var(--card-bg);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
   padding: 1rem;
   text-align: center;
   font-size: 0.85rem;
+}
+
+body.dark dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
